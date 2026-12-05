@@ -126,7 +126,7 @@ export class EjoinEimsAdapter implements ISupplierAdapter {
             statusCode: 403,
             latencyMs,
             status: "DEGRADED",
-            message: `EJOIN EIMS reached, but IP access restricted (-2): Add Revox Telecom server IP to EIMS whitelist.`,
+            message: `EJOIN EIMS reached, but IP access restricted (-2): Add WebstudioSMS server IP to EIMS whitelist.`,
             details: { errorCode: statusCode, errorName: statusText, raw: json },
           };
         } else {

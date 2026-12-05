@@ -147,7 +147,7 @@ model Supplier {
   latencyMs             Int                      @default(0) @map("latency_ms")
   dailyTraffic          BigInt                   @default(0) @map("daily_traffic")
   deliverySuccessRate   Float                    @default(100.0) @map("delivery_success_rate")
-  defaultSenderId       String?                  @default("REVOX") @map("default_sender_id")
+  defaultSenderId       String?                  @default("WEBSTUDIOSMS") @map("default_sender_id")
   notes                 String?
   metadata              Json?
   createdById           String?                  @map("created_by_id")

@@ -1,5 +1,5 @@
 {
-  "datasetName": "RevoxTelecom Global MCC/MNC Operator Reference Dataset",
+  "datasetName": "WebstudioSMS Global MCC/MNC Operator Reference Dataset",
   "sourceName": "MCC-MNC.org (cross-checked with ITU-T E.212)",
   "sourceUrl": "https://mcc-mnc.org/downloads",
   "supplementaryVerificationUrls": [

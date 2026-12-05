@@ -61,7 +61,7 @@ export const userService = {
   },
 
   async create(data: CreateUserInput) {
-    const password = data.password || "RevoxAdmin@2026";
+    const password = data.password || "WebstudioAdmin@2026";
     const passwordHash = await bcrypt.hash(password, 12);
 
     const user = await prisma.user.create({

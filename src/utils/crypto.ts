@@ -67,7 +67,7 @@ export function maskSecret(secret?: string | null): string {
 export function generateCustomerApiCredentialPair(environment = "live") {
   const apiKeyId = `rev_${environment}_${crypto.randomBytes(12).toString("hex")}`;
   const rawSecret = crypto.randomBytes(24).toString("base64url");
-  const apiSecret = `rev_sec_${rawSecret}`;
+  const apiSecret = `ws_sec_${rawSecret}`;
   const secretHash = hashApiSecret(apiSecret);
   const secretPrefix = apiSecret.slice(0, 14);
 

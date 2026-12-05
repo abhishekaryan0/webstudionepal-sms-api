@@ -972,7 +972,7 @@ export const ipWhitelistService = {
         mode: "APPLICATION_LEVEL_ONLY",
         label: "STANDBY (Application Protection Active; Kernel Firewall Sync Inactive)",
         reason:
-          "RevoxTelecom ingress ports (HTTP 443 & SMPP 2775) are multi-tenant shared endpoints. IP whitelisting is actively enforced per-customer at application layer by Node.js and SMPP verifyBind.",
+          "WebstudioSMS ingress ports (HTTP 443 & SMPP 2775) are multi-tenant shared endpoints. IP whitelisting is actively enforced per-customer at application layer by Node.js and SMPP verifyBind.",
       },
     };
   },

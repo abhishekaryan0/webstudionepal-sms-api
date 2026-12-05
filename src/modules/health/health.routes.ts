@@ -11,7 +11,7 @@ router.get("/", async (_req, res) => {
   } catch {
     database = "down";
   }
-  sendSuccess(res, { status: "ok", database, uptime: process.uptime() }, "Revox Telecom API is healthy");
+  sendSuccess(res, { status: "ok", database, uptime: process.uptime() }, "WebstudioSMS API is healthy");
 });
 
 export default router;

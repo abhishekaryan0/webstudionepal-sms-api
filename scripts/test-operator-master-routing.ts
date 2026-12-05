@@ -7,7 +7,7 @@ import { smsService } from "../src/modules/sms/sms.service.js";
 
 async function runTests() {
   console.log("======================================================================");
-  console.log("  REVOXTELECOM: OPERATOR MASTER & COUNTRY-FIRST ROUTING TEST SUITE    ");
+  console.log("  WEBSTUDIOSMS: OPERATOR MASTER & COUNTRY-FIRST ROUTING TEST SUITE    ");
   console.log("======================================================================");
 
   const createdRuleIds: string[] = [];

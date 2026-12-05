@@ -1,7 +1,7 @@
 module.exports = {
   apps: [
     {
-      name: "revox-api",
+      name: "webstudiosms-api",
       script: "dist/server.js",
       instances: 1,
       autorestart: true,
@@ -13,7 +13,7 @@ module.exports = {
       },
     },
     {
-      name: "revox-smpp",
+      name: "webstudiosms-smpp",
       script: "dist/smpp-daemon.js",
       instances: 1,
       autorestart: true,

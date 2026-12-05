@@ -7,7 +7,7 @@ const port = env.SMPP_PORT || 2775;
 const host = env.SMPP_HOST || "0.0.0.0";
 
 console.log("====================================================");
-console.log("   REVOXTELECOM SMPP v3.4 TCP DAEMON INITIALIZING   ");
+console.log("   WEBSTUDIOSMS SMPP v3.4 TCP DAEMON INITIALIZING   ");
 console.log("====================================================");
 
 const server = smpp.createServer((session) => {

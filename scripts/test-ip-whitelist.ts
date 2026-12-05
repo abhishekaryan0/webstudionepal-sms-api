@@ -5,7 +5,7 @@ import { smppService } from "../src/modules/smpp/smpp.service.js";
 
 async function runTests() {
   console.log("=================================================================");
-  console.log("   REVOXTELECOM: INGRESS SECURITY & IP WHITELIST TEST SUITE     ");
+  console.log("   WEBSTUDIOSMS: INGRESS SECURITY & IP WHITELIST TEST SUITE     ");
   console.log("=================================================================");
 
   // 1. Find or verify customer Aryan

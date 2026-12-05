@@ -13,7 +13,7 @@ const TEST_PASSWORD = "SecretPassword123!";
 
 async function main() {
   console.log("==================================================================");
-  console.log("   REVOXTELECOM: END-TO-END SMPP v3.4 SERVER INTEGRATION TEST    ");
+  console.log("   WEBSTUDIOSMS: END-TO-END SMPP v3.4 SERVER INTEGRATION TEST    ");
   console.log("==================================================================");
 
   // 1. Prepare Database: Customer, Wallet, SMPP Account
@@ -98,13 +98,13 @@ async function main() {
 
   // Ensure an approved Sender ID exists for customer Aryan in BD
   let testSender = await prisma.senderId.findFirst({
-    where: { senderId: "REVOX", countryCode: "BD" },
+    where: { senderId: "WEBSTUDIOSMS", countryCode: "BD" },
   });
   if (!testSender) {
     testSender = await prisma.senderId.create({
       data: {
-        senderId: "REVOX",
-        displayName: "Revox Default",
+        senderId: "WEBSTUDIOSMS",
+        displayName: "WebstudioSMS Default",
         countryCode: "BD",
         senderType: "ALPHANUMERIC",
         approvalStatus: "APPROVED",
@@ -135,7 +135,7 @@ async function main() {
       },
     });
   }
-  console.log(` -> Ensured approved Sender ID REVOX for customer in country BD`);
+  console.log(` -> Ensured approved Sender ID WEBSTUDIOSMS for customer in country BD`);
 
   // 2. Start SMPP TCP Server on Test Port
   console.log(`\n[DAEMON] Starting test SMPP daemon on ${TEST_HOST}:${TEST_PORT}...`);
@@ -295,9 +295,9 @@ async function main() {
     await new Promise<void>((resolve, reject) => {
       activeClient.submit_sm(
         {
-          source_addr: "REVOX",
+          source_addr: "WEBSTUDIOSMS",
           destination_addr: "8801700000001",
-          short_message: "Hello Revox SMPP Production Engine!",
+          short_message: "Hello WebstudioSMS SMPP Production Engine!",
           registered_delivery: 1,
         },
         async (pdu) => {
@@ -330,7 +330,7 @@ async function main() {
     await new Promise<void>((resolve, reject) => {
       activeClient.submit_sm(
         {
-          source_addr: "REVOX",
+          source_addr: "WEBSTUDIOSMS",
           destination_addr: "8801700000001",
           short_message: "",
         },
@@ -380,7 +380,7 @@ async function main() {
     await new Promise<void>((resolve, reject) => {
       activeClient.submit_sm(
         {
-          source_addr: "REVOX",
+          source_addr: "WEBSTUDIOSMS",
           destination_addr: "123", // too short
           short_message: "Short destination test",
         },

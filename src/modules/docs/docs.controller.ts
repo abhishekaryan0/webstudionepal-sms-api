@@ -3,13 +3,13 @@ import { Request, Response } from "express";
 export const openApiSpec = {
   openapi: "3.1.0",
   info: {
-    title: "RevoxTelecom SMS API",
+    title: "WebstudioSMS SMS API",
     version: "2.0.0",
     description: "Wholesale SMS Gateway API for sending messages, checking delivery status, and monitoring account balance.",
   },
   servers: [
     {
-      url: "https://sms.revoxtelecom.com/api/v1",
+      url: "https://sms.webstudiosms.com/api/v1",
       description: "Production Gateway",
     },
   ],
@@ -28,7 +28,7 @@ export const openApiSpec = {
                 properties: {
                   to: { type: "string", example: "+9779841234567", description: "Recipient phone number in E.164 format" },
                   message: { type: "string", example: "Your verification code is 849201", description: "Message content (plain text or unicode)" },
-                  sender: { type: "string", example: "REVOX", description: "Approved Sender ID (optional)" },
+                  sender: { type: "string", example: "WEBSTUDIOSMS", description: "Approved Sender ID (optional)" },
                 },
               },
             },
@@ -43,7 +43,7 @@ export const openApiSpec = {
                   type: "object",
                   properties: {
                     success: { type: "boolean", example: true },
-                    message_id: { type: "string", example: "REV-MSG-MWLYKL8N-B6E7F08C" },
+                    message_id: { type: "string", example: "WS-MSG-MWLYKL8N-B6E7F08C" },
                     status: { type: "string", example: "accepted" },
                     sms_count: { type: "integer", example: 1 },
                     recipient: { type: "string", example: "9779841234567" },
@@ -60,7 +60,7 @@ export const openApiSpec = {
         summary: "Check Status",
         description: "Check delivery status of a submitted message.",
         parameters: [
-          { name: "messageId", in: "path", required: true, schema: { type: "string" }, example: "REV-MSG-MWLYKL8N-B6E7F08C" },
+          { name: "messageId", in: "path", required: true, schema: { type: "string" }, example: "WS-MSG-MWLYKL8N-B6E7F08C" },
         ],
         responses: {
           "200": {
@@ -74,9 +74,9 @@ export const openApiSpec = {
                     data: {
                       type: "object",
                       properties: {
-                        message_id: { type: "string", example: "REV-MSG-MWLYKL8N-B6E7F08C" },
+                        message_id: { type: "string", example: "WS-MSG-MWLYKL8N-B6E7F08C" },
                         recipient: { type: "string", example: "9779841234567" },
-                        sender: { type: "string", example: "REVOX" },
+                        sender: { type: "string", example: "WEBSTUDIOSMS" },
                         status: { type: "string", example: "delivered" },
                         dlr_status: { type: "string", example: "DELIVRD" },
                         delivered_at: { type: "string", example: "2026-11-18T10:08:23.038Z" },
@@ -139,7 +139,7 @@ export const docsController = {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>RevoxTelecom – SMS API Documentation</title>
+  <title>WebstudioSMS – SMS API Documentation</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%230284c7'><path d='M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'/></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -404,11 +404,11 @@ export const docsController = {
         <path d="M2 17L12 22L22 17" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         <path d="M2 12L12 17L22 12" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
-      <span>RevoxTelecom</span>
+      <span>WebstudioSMS</span>
     </a>
     <div class="host-tag">
-      <span>Base URL: <strong>https://sms.revoxtelecom.com/api/v1</strong></span>
-      <button onclick="copyText('https://sms.revoxtelecom.com/api/v1', this)" title="Copy Base URL">
+      <span>Base URL: <strong>https://sms.webstudiosms.com/api/v1</strong></span>
+      <button onclick="copyText('https://sms.webstudiosms.com/api/v1', this)" title="Copy Base URL">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
           <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
@@ -449,9 +449,9 @@ export const docsController = {
             <span style="font-size: 11px; color: var(--muted);">Header Format</span>
             <button class="copy-btn" onclick="copySnippet('auth-code', this)">Copy</button>
           </div>
-          <pre id="auth-code"><code>Authorization: Bearer rev_sec_YOUR_API_SECRET
+          <pre id="auth-code"><code>Authorization: Bearer ws_sec_YOUR_API_SECRET
 # OR
-X-API-Key: rev_sec_YOUR_API_SECRET</code></pre>
+X-API-Key: ws_sec_YOUR_API_SECRET</code></pre>
         </div>
       </section>
 
@@ -478,7 +478,7 @@ X-API-Key: rev_sec_YOUR_API_SECRET</code></pre>
         <div class="param-row">
           <span class="param-name">sender</span>
           <span class="param-tag tag-opt">optional</span>
-          <span class="param-desc">Your approved Sender ID (e.g. <code>REVOX</code>). Uses account default if omitted.</span>
+          <span class="param-desc">Your approved Sender ID (e.g. <code>WEBSTUDIOSMS</code>). Uses account default if omitted.</span>
         </div>
 
         <!-- Code Snippet -->
@@ -499,7 +499,7 @@ X-API-Key: rev_sec_YOUR_API_SECRET</code></pre>
         <div class="code-box" style="margin-top: 8px;">
           <pre><code>{
   "success": true,
-  "message_id": "REV-MSG-MWLYKL8N-B6E7F08C",
+  "message_id": "WS-MSG-MWLYKL8N-B6E7F08C",
   "status": "accepted",
   "sms_count": 1,
   "recipient": "9779841234567"
@@ -542,9 +542,9 @@ X-API-Key: rev_sec_YOUR_API_SECRET</code></pre>
           <pre><code>{
   "success": true,
   "data": {
-    "message_id": "REV-MSG-MWLYKL8N-B6E7F08C",
+    "message_id": "WS-MSG-MWLYKL8N-B6E7F08C",
     "recipient": "9779841234567",
-    "sender": "REVOX",
+    "sender": "WEBSTUDIOSMS",
     "status": "delivered",
     "dlr_status": "DELIVRD",
     "delivered_at": "2026-11-18T10:08:23.038Z"
@@ -603,9 +603,9 @@ X-API-Key: rev_sec_YOUR_API_SECRET</code></pre>
           </div>
           <pre id="code-dlr"><code>{
   "event": "message.dlr_updated",
-  "message_id": "REV-MSG-MWLYKL8N-B6E7F08C",
+  "message_id": "WS-MSG-MWLYKL8N-B6E7F08C",
   "recipient": "9779841234567",
-  "sender": "REVOX",
+  "sender": "WEBSTUDIOSMS",
   "status": "delivered",
   "dlr_status": "DELIVRD",
   "delivered_at": "2026-11-18T10:08:23.038Z"
@@ -619,23 +619,23 @@ X-API-Key: rev_sec_YOUR_API_SECRET</code></pre>
   <script>
     const SNIPPETS = {
       send: {
-        curl: \`curl -X POST https://sms.revoxtelecom.com/api/v1/sms/send \\\\
-  -H "Authorization: Bearer rev_sec_YOUR_API_SECRET" \\\\
+        curl: \`curl -X POST https://sms.webstudiosms.com/api/v1/sms/send \\\\
+  -H "Authorization: Bearer ws_sec_YOUR_API_SECRET" \\\\
   -H "Content-Type: application/json" \\\\
   -d '{
     "to": "+9779841234567",
-    "sender": "REVOX",
+    "sender": "WEBSTUDIOSMS",
     "message": "Your verification code is 849201"
   }'\`,
-        node: \`const response = await fetch("https://sms.revoxtelecom.com/api/v1/sms/send", {
+        node: \`const response = await fetch("https://sms.webstudiosms.com/api/v1/sms/send", {
   method: "POST",
   headers: {
-    "Authorization": "Bearer rev_sec_YOUR_API_SECRET",
+    "Authorization": "Bearer ws_sec_YOUR_API_SECRET",
     "Content-Type": "application/json"
   },
   body: JSON.stringify({
     to: "+9779841234567",
-    sender: "REVOX",
+    sender: "WEBSTUDIOSMS",
     message: "Your verification code is 849201"
   })
 });
@@ -644,27 +644,27 @@ console.log(data);\`,
         python: \`import requests
 
 res = requests.post(
-    "https://sms.revoxtelecom.com/api/v1/sms/send",
-    headers={"Authorization": "Bearer rev_sec_YOUR_API_SECRET"},
+    "https://sms.webstudiosms.com/api/v1/sms/send",
+    headers={"Authorization": "Bearer ws_sec_YOUR_API_SECRET"},
     json={
         "to": "+9779841234567",
-        "sender": "REVOX",
+        "sender": "WEBSTUDIOSMS",
         "message": "Your verification code is 849201"
     }
 )
 print(res.json())\`,
         php: \`<?php
-$ch = curl_init("https://sms.revoxtelecom.com/api/v1/sms/send");
+$ch = curl_init("https://sms.webstudiosms.com/api/v1/sms/send");
 curl_setopt_array($ch, [
   CURLOPT_RETURNTRANSFER => true,
   CURLOPT_POST => true,
   CURLOPT_POSTFIELDS => json_encode([
     "to" => "+9779841234567",
-    "sender" => "REVOX",
+    "sender" => "WEBSTUDIOSMS",
     "message" => "Your verification code is 849201"
   ]),
   CURLOPT_HTTPHEADER => [
-    "Authorization: Bearer rev_sec_YOUR_API_SECRET",
+    "Authorization: Bearer ws_sec_YOUR_API_SECRET",
     "Content-Type: application/json"
   ]
 ]);
@@ -673,48 +673,48 @@ curl_close($ch);
 echo $res;\`
       },
       status: {
-        curl: \`curl -X GET https://sms.revoxtelecom.com/api/v1/sms/REV-MSG-MWLYKL8N-B6E7F08C \\\\
-  -H "Authorization: Bearer rev_sec_YOUR_API_SECRET"\`,
-        node: \`const res = await fetch("https://sms.revoxtelecom.com/api/v1/sms/REV-MSG-MWLYKL8N-B6E7F08C", {
-  headers: { "Authorization": "Bearer rev_sec_YOUR_API_SECRET" }
+        curl: \`curl -X GET https://sms.webstudiosms.com/api/v1/sms/WS-MSG-MWLYKL8N-B6E7F08C \\\\
+  -H "Authorization: Bearer ws_sec_YOUR_API_SECRET"\`,
+        node: \`const res = await fetch("https://sms.webstudiosms.com/api/v1/sms/WS-MSG-MWLYKL8N-B6E7F08C", {
+  headers: { "Authorization": "Bearer ws_sec_YOUR_API_SECRET" }
 });
 console.log(await res.json());\`,
         python: \`import requests
 
 res = requests.get(
-    "https://sms.revoxtelecom.com/api/v1/sms/REV-MSG-MWLYKL8N-B6E7F08C",
-    headers={"Authorization": "Bearer rev_sec_YOUR_API_SECRET"}
+    "https://sms.webstudiosms.com/api/v1/sms/WS-MSG-MWLYKL8N-B6E7F08C",
+    headers={"Authorization": "Bearer ws_sec_YOUR_API_SECRET"}
 )
 print(res.json())\`,
         php: \`<?php
-$ch = curl_init("https://sms.revoxtelecom.com/api/v1/sms/REV-MSG-MWLYKL8N-B6E7F08C");
+$ch = curl_init("https://sms.webstudiosms.com/api/v1/sms/WS-MSG-MWLYKL8N-B6E7F08C");
 curl_setopt_array($ch, [
   CURLOPT_RETURNTRANSFER => true,
-  CURLOPT_HTTPHEADER => ["Authorization: Bearer rev_sec_YOUR_API_SECRET"]
+  CURLOPT_HTTPHEADER => ["Authorization: Bearer ws_sec_YOUR_API_SECRET"]
 ]);
 $res = curl_exec($ch);
 curl_close($ch);
 echo $res;\`
       },
       bal: {
-        curl: \`curl -X GET https://sms.revoxtelecom.com/api/v1/account/balance \\\\
-  -H "Authorization: Bearer rev_sec_YOUR_API_SECRET"\`,
-        node: \`const res = await fetch("https://sms.revoxtelecom.com/api/v1/account/balance", {
-  headers: { "Authorization": "Bearer rev_sec_YOUR_API_SECRET" }
+        curl: \`curl -X GET https://sms.webstudiosms.com/api/v1/account/balance \\\\
+  -H "Authorization: Bearer ws_sec_YOUR_API_SECRET"\`,
+        node: \`const res = await fetch("https://sms.webstudiosms.com/api/v1/account/balance", {
+  headers: { "Authorization": "Bearer ws_sec_YOUR_API_SECRET" }
 });
 console.log(await res.json());\`,
         python: \`import requests
 
 res = requests.get(
-    "https://sms.revoxtelecom.com/api/v1/account/balance",
-    headers={"Authorization": "Bearer rev_sec_YOUR_API_SECRET"}
+    "https://sms.webstudiosms.com/api/v1/account/balance",
+    headers={"Authorization": "Bearer ws_sec_YOUR_API_SECRET"}
 )
 print(res.json())\`,
         php: \`<?php
-$ch = curl_init("https://sms.revoxtelecom.com/api/v1/account/balance");
+$ch = curl_init("https://sms.webstudiosms.com/api/v1/account/balance");
 curl_setopt_array($ch, [
   CURLOPT_RETURNTRANSFER => true,
-  CURLOPT_HTTPHEADER => ["Authorization: Bearer rev_sec_YOUR_API_SECRET"]
+  CURLOPT_HTTPHEADER => ["Authorization: Bearer ws_sec_YOUR_API_SECRET"]
 ]);
 $res = curl_exec($ch);
 curl_close($ch);

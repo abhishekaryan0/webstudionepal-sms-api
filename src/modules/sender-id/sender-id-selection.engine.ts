@@ -18,7 +18,7 @@ export interface SelectionContext {
 }
 
 export interface SelectionResult {
-  selectedSenderId: string; // The identity string, e.g. "REVOX-OTP"
+  selectedSenderId: string; // The identity string, e.g. "WEBSTUDIOSMS-OTP"
   senderIdRecord: SenderId;
   policyUsed: SenderIdSelectionPolicy | null;
   strategyUsed: string;
@@ -60,7 +60,7 @@ export class SenderIdSelectionEngine {
 
     // 4. Test-only restriction
     if (context.isProduction !== false && sender.isTest) {
-      reasons.push("Test-only sender identity (REVOXTEST) cannot be dispatched in production");
+      reasons.push("Test-only sender identity (WEBSTUDIOTEST) cannot be dispatched in production");
     }
 
     // 5. Expiration check
@@ -371,14 +371,14 @@ export class SenderIdSelectionEngine {
       );
     }
 
-    // If no specific sender was requested and customer has no direct assignments, fall back to REVOX default
+    // If no specific sender was requested and customer has no direct assignments, fall back to WEBSTUDIOSMS default
     if (directAssignments.length === 0) {
       return {
-        selectedSenderId: "REVOX",
+        selectedSenderId: "WEBSTUDIOSMS",
         senderIdRecord: {
           id: "default-wholesale",
-          senderId: "REVOX",
-          displayName: "REVOX",
+          senderId: "WEBSTUDIOSMS",
+          displayName: "WEBSTUDIOSMS",
           senderType: "ALPHANUMERIC",
           countryCode: "GLOBAL",
           messageCategory: "OTHER",
@@ -398,7 +398,7 @@ export class SenderIdSelectionEngine {
         } as any,
         policyUsed: null,
         strategyUsed: "SYSTEM_DEFAULT",
-        reason: "Applied default wholesale platform sender ID: REVOX",
+        reason: "Applied default wholesale platform sender ID: WEBSTUDIOSMS",
       };
     }
 

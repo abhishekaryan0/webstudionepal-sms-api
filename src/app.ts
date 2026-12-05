@@ -48,7 +48,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use(morgan(isProd ? "combined" : "dev"));
 
 app.get("/", (_req, res) => {
-  res.json({ name: "Revox Telecom API", version: "1.0.0", status: "operational" });
+  res.json({ name: "WebstudioSMS API", version: "1.0.0", status: "operational" });
 });
 
 app.get("/api-docs", (_req, res) => {

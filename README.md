@@ -1,11 +1,11 @@
-# Revox Telecom API
+# WebstudioSMS API
 
 Node.js + Express 5 + TypeScript + Prisma 7 (PostgreSQL driver adapter `@prisma/adapter-pg`) + Zod 4.
 
 ## Folder structure
 
 ```
-revox-telecom/
+webstudiosms-api/
 ├── prisma/
 │   ├── schema.prisma        # DB models
 │   ├── seed.ts              # Seed script

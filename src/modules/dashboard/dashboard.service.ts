@@ -218,7 +218,7 @@ export const dashboardService = {
         name: sup.name,
         country: sup.country || "Global",
         protocol: sup.protocol,
-        endpoint: sup.apiBaseUrl || `${sup.protocol.toLowerCase()}://gateway.revox.telecom`,
+        endpoint: sup.apiBaseUrl || `${sup.protocol.toLowerCase()}://gateway.webstudiosms.com`,
         connectionStatus: sup.connectionStatus,
         latencyMs: sup.latencyMs || (sup.connectionStatus === "CONNECTED" ? 42 : 0),
         currentTps: sup.tpsLimit || 50,

@@ -137,7 +137,7 @@ export const monitoringService = {
       items.push({
         id: log.id,
         timestamp: log.createdAt.toISOString(),
-        systemId: log.details?.match(/systemId[:=]\s*([^\s,]+)/i)?.[1] || "REVOX_SMPP",
+        systemId: log.details?.match(/systemId[:=]\s*([^\s,]+)/i)?.[1] || "WEBSTUDIOSMS_SMPP",
         command: inferSmppCommand(log.action),
         sequenceNumber: seq++,
         commandStatus: "ESME_ROK",

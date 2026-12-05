@@ -9,7 +9,7 @@ import {
 
 // Standard telecom wholesale wire remittance details
 const DEFAULT_BANK_DETAILS = {
-  beneficiaryName: "Revox Telecom International Pte. Ltd.",
+  beneficiaryName: "WebstudioSMS International Pte. Ltd.",
   bankName: "Standard Chartered Bank (Singapore)",
   swiftBic: "SCBLSG22XXX",
   accountNumber: "010-8274-9192-01",

@@ -13,7 +13,7 @@ export function setAuthCookies(
   refreshToken: string,
   remember = true,
 ) {
-  // In production across HTTPS domains (e.g. portal.revoxtelecom.com -> sms.revoxtelecom.com),
+  // In production across HTTPS domains (e.g. portal.webstudiosms.com -> sms.webstudiosms.com),
   // sameSite must be 'none' and secure must be true for cross-origin fetch requests to transmit cookies.
   const cookieOptions = {
     httpOnly: true,

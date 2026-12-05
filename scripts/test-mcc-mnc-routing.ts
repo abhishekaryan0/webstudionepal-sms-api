@@ -7,7 +7,7 @@ import { smsService } from "../src/modules/sms/sms.service.js";
 
 async function runTests() {
   console.log("==================================================================");
-  console.log("  REVOXTELECOM: MANUAL MCC/MNC ROUTING UNIT & INTEGRATION TESTS   ");
+  console.log("  WEBSTUDIOSMS: MANUAL MCC/MNC ROUTING UNIT & INTEGRATION TESTS   ");
   console.log("==================================================================");
 
   const createdRuleIds: string[] = [];

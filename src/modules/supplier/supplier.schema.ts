@@ -17,7 +17,7 @@ export const createSupplierSchema = z.object({
   username: z.string().trim().max(100).optional(),
   password: z.string().max(255).optional(),
   apiKey: z.string().max(255).optional(),
-  defaultSenderId: z.string().trim().max(20).default("REVOX").optional(),
+  defaultSenderId: z.string().trim().max(20).default("WEBSTUDIOSMS").optional(),
   costPerSms: z.coerce.number().min(0).default(0.01),
   currency: z.string().trim().min(3).max(5).default("USD"),
   balance: z.coerce.number().min(0).default(0),

@@ -34,7 +34,7 @@ export const smsService = {
     const startTime = Date.now();
     const cleanTo = payload.to.trim().replace(/[^0-9]/g, "");
     const cleanMessage = payload.message.trim();
-    const originalSender = (payload.sender || customer.displayName || "REVOX").trim().slice(0, 16);
+    const originalSender = (payload.sender || customer.displayName || "WEBSTUDIOSMS").trim().slice(0, 16);
     let selectedSenderString: string | null = null;
     let selectedSenderRecordId: string | null = null;
     let effectiveSender = originalSender;
@@ -105,7 +105,7 @@ export const smsService = {
     }
 
     // 4. Generate unique internal message ID
-    const messageId = `REV-MSG-${Date.now().toString(36).toUpperCase()}-${crypto
+    const messageId = `WS-MSG-${Date.now().toString(36).toUpperCase()}-${crypto
       .randomBytes(4)
       .toString("hex")
       .toUpperCase()}`;

@@ -3,7 +3,7 @@ import { env } from "./config/env.js";
 import { prisma } from "./lib/prisma.js";
 
 const server = app.listen(env.PORT, () => {
-  console.log(`Revox Telecom API running on http://localhost:${env.PORT} [${env.NODE_ENV}]`);
+  console.log(`WebstudioSMS API running on http://localhost:${env.PORT} [${env.NODE_ENV}]`);
 });
 
 const shutdown = async (signal: string) => {

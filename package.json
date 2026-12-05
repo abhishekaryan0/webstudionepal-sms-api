@@ -1,7 +1,7 @@
 {
-  "name": "revox-telecom",
+  "name": "webstudiosms-api",
   "version": "1.0.0",
-  "description": "Revox Telecom backend API (Express + TypeScript + Prisma + PostgreSQL)",
+  "description": "WebstudioSMS backend API (Express + TypeScript + Prisma + PostgreSQL)",
   "type": "module",
   "main": "dist/server.js",
   "private": true,

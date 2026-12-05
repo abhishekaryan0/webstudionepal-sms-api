@@ -7,7 +7,7 @@ async function runApiTests() {
   const loginRes = await fetch("http://localhost:5000/api/v1/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: "admin@revoxtelecom.com", password: "RevoxAdmin@2026" }),
+    body: JSON.stringify({ email: "admin@webstudiosms.com", password: "WebstudioAdmin@2026" }),
   });
   const rawCookies = typeof (loginRes.headers as any).getSetCookie === "function"
     ? (loginRes.headers as any).getSetCookie()

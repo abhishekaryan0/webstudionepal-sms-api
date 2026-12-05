@@ -351,12 +351,6 @@ CREATE INDEX "customer_messages_status_idx" ON "customer_messages"("status");
 CREATE INDEX "customer_messages_created_at_idx" ON "customer_messages"("created_at");
 
 -- AddForeignKey
-ALTER TABLE "supplier_dlr_configurations" ADD CONSTRAINT "supplier_dlr_configurations_supplier_id_fkey" FOREIGN KEY ("supplier_id") REFERENCES "suppliers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE "supplier_health_logs" ADD CONSTRAINT "supplier_health_logs_supplier_id_fkey" FOREIGN KEY ("supplier_id") REFERENCES "suppliers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
 ALTER TABLE "customer_contacts" ADD CONSTRAINT "customer_contacts_customer_id_fkey" FOREIGN KEY ("customer_id") REFERENCES "customers"("id") ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey

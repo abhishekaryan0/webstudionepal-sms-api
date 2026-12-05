@@ -212,7 +212,7 @@ export const networkOverviewService = {
         dbLatencyMs,
       },
       hub: {
-        name: "Revox Telecom Central Switching Hub",
+        name: "WebstudioSMS Central Switching Hub",
         location: "Kathmandu Primary NOC & Regional Transit Exchange",
         coreStatus: databaseStatus === "UP" ? "ONLINE" : "DEGRADED",
         databaseStatus,
@@ -266,7 +266,7 @@ export const networkOverviewService = {
           {
             name: "3-Way Message ID Correlation Tracker",
             code: "CORRELATION_ENGINE",
-            description: "Maps clientMessageId <-> revoxMessageId <-> carrierMessageId for end-to-end reconciliation",
+            description: "Maps clientMessageId <-> webstudiosmsMessageId <-> carrierMessageId for end-to-end reconciliation",
             status: "ACTIVE",
           },
           {

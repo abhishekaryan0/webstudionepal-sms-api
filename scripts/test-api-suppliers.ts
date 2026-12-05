@@ -5,8 +5,8 @@ async function run() {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      email: "admin@revoxtelecom.com",
-      password: "RevoxAdmin@2026",
+      email: "admin@webstudiosms.com",
+      password: "WebstudioAdmin@2026",
     }),
   });
 

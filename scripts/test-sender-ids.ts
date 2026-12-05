@@ -1,5 +1,5 @@
 /**
- * Comprehensive Automated Test Suite for RevoxTelecom Sender ID Management & Selection Engine
+ * Comprehensive Automated Test Suite for WebstudioSMS Sender ID Management & Selection Engine
  * Covers all Section 12 requirements:
  * 1. Create Sender ID
  * 2. Edit Sender ID
@@ -46,16 +46,16 @@ async function runTests() {
   }
 
   try {
-    // 0. Verify Seed Idempotency & REVOXTEST existence
-    console.log("Step 0: Verifying REVOXTEST seed record...");
-    const revoxTest = await prisma.senderId.findFirst({
-      where: { senderId: "REVOXTEST" },
+    // 0. Verify Seed Idempotency & WEBSTUDIOTEST existence
+    console.log("Step 0: Verifying WEBSTUDIOTEST seed record...");
+    const webstudiosmsTest = await prisma.senderId.findFirst({
+      where: { senderId: "WEBSTUDIOTEST" },
     });
-    assert(!!revoxTest, "REVOXTEST seed record exists in database");
-    assert(revoxTest?.approvalStatus === "TEST_ONLY", "REVOXTEST is marked TEST_ONLY");
-    assert(revoxTest?.operationalStatus === "INACTIVE", "REVOXTEST is marked INACTIVE", `actual: ${revoxTest?.operationalStatus}`);
-    assert(revoxTest?.isTest === true, "REVOXTEST isTest flag is true");
-    assert(revoxTest?.isProductionEligible === false, "REVOXTEST isProductionEligible flag is false");
+    assert(!!webstudiosmsTest, "WEBSTUDIOTEST seed record exists in database");
+    assert(webstudiosmsTest?.approvalStatus === "TEST_ONLY", "WEBSTUDIOTEST is marked TEST_ONLY");
+    assert(webstudiosmsTest?.operationalStatus === "INACTIVE", "WEBSTUDIOTEST is marked INACTIVE", `actual: ${webstudiosmsTest?.operationalStatus}`);
+    assert(webstudiosmsTest?.isTest === true, "WEBSTUDIOTEST isTest flag is true");
+    assert(webstudiosmsTest?.isProductionEligible === false, "WEBSTUDIOTEST isProductionEligible flag is false");
 
     // Authenticate Admin
     console.log("\nStep 1: Admin Authentication...");
@@ -63,8 +63,8 @@ async function runTests() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        email: "admin@revoxtelecom.com",
-        password: "RevoxAdmin@2026",
+        email: "admin@webstudiosms.com",
+        password: "WebstudioAdmin@2026",
       }),
     });
     const loginData = await loginRes.json();
@@ -361,12 +361,12 @@ async function runTests() {
     console.log("\nStep 18: Test-only Sender Rejection in Production...");
     const testOnlyProdEval = senderSelectionEngine.evaluateEligibility(
       {
-        ...revoxTest!,
+        ...webstudiosmsTest!,
         customerAssignments: [],
       } as any,
       { customerId: customerAryan!.id, destinationNumber: "8801700000001", isProduction: true }
     );
-    assert(!testOnlyProdEval.isEligible, "Test-only sender (REVOXTEST) strictly rejected in production mode");
+    assert(!testOnlyProdEval.isEligible, "Test-only sender (WEBSTUDIOTEST) strictly rejected in production mode");
 
     // 18. Policy Preview API
     console.log("\nStep 19: Testing Selection Policy Preview Endpoint...");
@@ -379,7 +379,7 @@ async function runTests() {
     assert(previewRes.status === 200, "Preview endpoint returned 200", JSON.stringify(previewData));
     assert(previewData.data.simulationSteps?.length === 10, "Simulated 10 sequential dispatches");
 
-    // 19. Cleanup test records (preserving REVOXTEST)
+    // 19. Cleanup test records (preserving WEBSTUDIOTEST)
     console.log("\nStep 20: Cleaning up test artifacts...");
     await prisma.senderIdSelectionPolicy.delete({ where: { id: testPolicy.id } });
     await prisma.senderIdGroup.delete({ where: { id: testGroup.id } });
@@ -392,7 +392,7 @@ async function runTests() {
     const finalTestCheck = await prisma.senderId.findMany();
     console.log(`Remaining Sender IDs in database: ${finalTestCheck.length}`);
     finalTestCheck.forEach((s) => console.log(` - ${s.senderId} (${s.approvalStatus}, isTest=${s.isTest})`));
-    assert(finalTestCheck.length === 1 && finalTestCheck[0]?.senderId === "REVOXTEST", "Database clean with exactly ONE test sender ID: REVOXTEST");
+    assert(finalTestCheck.length === 1 && finalTestCheck[0]?.senderId === "WEBSTUDIOTEST", "Database clean with exactly ONE test sender ID: WEBSTUDIOTEST");
 
     console.log("\n==================================================================");
     console.log(`TEST SUITE COMPLETE: ${passed} PASSED, ${failed} FAILED`);

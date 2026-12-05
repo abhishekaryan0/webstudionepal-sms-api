@@ -42,7 +42,7 @@ CREATE TABLE "suppliers" (
     "latency_ms" INTEGER NOT NULL DEFAULT 0,
     "daily_traffic" BIGINT NOT NULL DEFAULT 0,
     "delivery_success_rate" DOUBLE PRECISION NOT NULL DEFAULT 100.0,
-    "default_sender_id" TEXT DEFAULT 'REVOX',
+    "default_sender_id" TEXT DEFAULT 'WEBSTUDIOSMS',
     "notes" TEXT,
     "metadata" JSONB,
     "created_by_id" TEXT,

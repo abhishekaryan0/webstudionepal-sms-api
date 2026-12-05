@@ -239,7 +239,7 @@ export const supplierService = {
         retryCount: data.retryCount,
         dlrSupported: data.dlrSupported,
         balanceMonitoring: data.balanceMonitoring,
-        defaultSenderId: data.defaultSenderId || "REVOX",
+        defaultSenderId: data.defaultSenderId || "WEBSTUDIOSMS",
         notes: data.notes?.trim() || null,
         metadata: data.metadata || {},
         createdById: userId,
@@ -279,7 +279,7 @@ export const supplierService = {
         dlrConfiguration: {
           create: {
             mode: "PUSH",
-            callbackUrl: data.dlrCallbackUrl || "https://api.revoxtelecom.com/v1/supplier/dlr",
+            callbackUrl: data.dlrCallbackUrl || "https://api.webstudiosms.com/v1/supplier/dlr",
           },
         },
         credentials: {

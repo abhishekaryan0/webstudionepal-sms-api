@@ -1,16 +1,16 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: revox-telecom-db
+    container_name: webstudiosms-db
     restart: unless-stopped
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: revox_telecom
+      POSTGRES_DB: webstudiosms
     ports:
       - "5432:5432"
     volumes:
-      - revox_pgdata:/var/lib/postgresql/data
+      - webstudiosms_pgdata:/var/lib/postgresql/data
 
 volumes:
-  revox_pgdata:
+  webstudiosms_pgdata:

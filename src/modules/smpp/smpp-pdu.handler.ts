@@ -119,7 +119,7 @@ export function attachSessionHandlers(session: Session): void {
       session.send(
         pdu.response({
           command_status: smpp.ESME_ROK,
-          system_id: "REVOX",
+          system_id: "WEBSTUDIOSMS",
         })
       );
     } catch (err: any) {

@@ -7,7 +7,7 @@ async function test() {
   const loginRes = await fetch("http://localhost:5000/api/v1/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: "admin@revoxtelecom.com", password: "RevoxAdmin@2026" }),
+    body: JSON.stringify({ email: "admin@webstudiosms.com", password: "WebstudioAdmin@2026" }),
   });
   const cookies = loginRes.headers.get("set-cookie") || "";
   console.log("Admin Login HTTP:", loginRes.status);
@@ -75,7 +75,7 @@ async function test() {
     body: JSON.stringify({
       to: "8801712345678",
       sender: "ARYAN",
-      message: "Hello from RevoxTelecom Customer HTTP API! Testing OTP 9482.",
+      message: "Hello from WebstudioSMS Customer HTTP API! Testing OTP 9482.",
     }),
   });
   const smsData = await smsRes.json();

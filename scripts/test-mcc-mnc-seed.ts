@@ -6,7 +6,7 @@ import { routingEngineService } from "../src/modules/switching/routing-engine.se
 
 async function main() {
   console.log("==================================================================");
-  console.log("  REVOXTELECOM: MCC/MNC DATABASE SEED & IDEMPOTENCY TEST SUITE    ");
+  console.log("  WEBSTUDIOSMS: MCC/MNC DATABASE SEED & IDEMPOTENCY TEST SUITE    ");
   console.log("==================================================================");
 
   let passed = 0;

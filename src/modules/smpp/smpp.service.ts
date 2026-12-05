@@ -237,7 +237,7 @@ export const smppService = {
         moEnabled: smppAccount.moEnabled,
         mtEnabled: smppAccount.mtEnabled,
         dlrEnabled: smppAccount.dlrEnabled,
-        host: "smpp.revoxtelecom.com",
+        host: "smpp.webstudiosms.com",
         port: 2775,
         activeSessions: 0,
         createdAt: smppAccount.createdAt,
@@ -368,7 +368,7 @@ export const smppService = {
         accountCode: a.accountCode,
         systemId: a.systemId,
         passwordPrefix: a.passwordPrefix || "••••",
-        host: "smpp.revoxtelecom.com",
+        host: "smpp.webstudiosms.com",
         port: 2775,
         bindType: bindLabel,
         bindTransmitterEnabled: a.bindTransmitterEnabled,
@@ -464,7 +464,7 @@ export const smppService = {
       accountCode: a.accountCode,
       systemId: a.systemId,
       passwordPrefix: a.passwordPrefix,
-      host: "smpp.revoxtelecom.com",
+      host: "smpp.webstudiosms.com",
       port: 2775,
       bindTransmitterEnabled: a.bindTransmitterEnabled,
       bindReceiverEnabled: a.bindReceiverEnabled,
@@ -717,11 +717,11 @@ export const smppService = {
       running: isRunning,
       port: env.SMPP_PORT || 2775,
       protocol: "SMPP v3.4",
-      host: env.SMPP_HOST === "0.0.0.0" ? "smpp.revoxtelecom.com" : env.SMPP_HOST,
+      host: env.SMPP_HOST === "0.0.0.0" ? "smpp.webstudiosms.com" : env.SMPP_HOST,
       status: isRunning ? "RUNNING" : "STANDBY_READY",
       message: isRunning
-        ? `RevoxTelecom SMPP TCP listener is actively processing binds on port ${env.SMPP_PORT || 2775}.`
-        : `RevoxTelecom SMPP TCP daemon configured for port ${env.SMPP_PORT || 2775}. Start daemon with 'npm run start:smpp'.`,
+        ? `WebstudioSMS SMPP TCP listener is actively processing binds on port ${env.SMPP_PORT || 2775}.`
+        : `WebstudioSMS SMPP TCP daemon configured for port ${env.SMPP_PORT || 2775}. Start daemon with 'npm run start:smpp'.`,
       activeConnectionsCount: Math.max(activeCount, activeDbSessions),
     };
   },
@@ -1165,7 +1165,7 @@ export const smppService = {
 
     // Final fallback if effectiveSender is still empty
     if (!effectiveSender) {
-      effectiveSender = account.customer.displayName || "REVOX";
+      effectiveSender = account.customer.displayName || "WEBSTUDIOSMS";
     }
 
     console.log(`[SMPP][${correlationId}] Sender ID resolved: requested='${rawSender}' -> effective='${effectiveSender}'`);
@@ -1210,7 +1210,7 @@ export const smppService = {
     }
 
     // 7. Generate Internal Unique Message ID
-    const messageId = `REV-MSG-${Date.now().toString(36).toUpperCase()}-${crypto
+    const messageId = `WS-MSG-${Date.now().toString(36).toUpperCase()}-${crypto
       .randomBytes(4)
       .toString("hex")
       .toUpperCase()}`;
