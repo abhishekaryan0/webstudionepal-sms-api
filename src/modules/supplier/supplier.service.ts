@@ -279,7 +279,7 @@ export const supplierService = {
         dlrConfiguration: {
           create: {
             mode: "PUSH",
-            callbackUrl: data.dlrCallbackUrl || "https://api.webstudiosms.com/v1/supplier/dlr",
+            callbackUrl: data.dlrCallbackUrl || "https://sms.webstudiosms.com/v1/supplier/dlr",
           },
         },
         credentials: {
