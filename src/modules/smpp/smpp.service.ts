@@ -14,6 +14,7 @@ import {
   NetworkMetadataStatus,
 } from "../switching/routing-engine.service.js";
 import { getSupplierAdapter, isBulkSmsBdSupplier } from "../supplier/adapters/adapter.factory.js";
+import { getTodaySupplierAttemptCounts } from "../supplier/supplier.service.js";
 import { smppSessionManager } from "./smpp-session.manager.js";
 import { env } from "../../config/env.js";
 import { dlrPolicyService } from "../dlr-retry/dlr-policy.service.js";
@@ -1236,18 +1237,34 @@ export const smppService = {
       where: { status: "ACTIVE" },
       include: {
         endpoints: true,
-        credentials: { where: { isActive: true }, take: 1 },
+        credentials: { where: { isActive: true } },
       },
     });
 
-    let selectedSupplier = suppliers.find((s) => s.id === routeSim.selectedSupplier?.supplierId);
+    const limitedSupplierIds = suppliers
+      .filter((s) => s.dailyMessageLimit && s.dailyMessageLimit > 0)
+      .map((s) => s.id);
+    const todayAttemptCounts = await getTodaySupplierAttemptCounts(limitedSupplierIds);
+    const eligibleSuppliers = suppliers.filter(
+      (s) => !s.dailyMessageLimit || s.dailyMessageLimit <= 0 || (todayAttemptCounts.get(s.id) || 0) < s.dailyMessageLimit
+    );
+
+    if (suppliers.length > 0 && eligibleSuppliers.length === 0) {
+      return {
+        success: false,
+        errorCode: 0x00000058,
+        reason: "Daily SMS limit reached for all active suppliers",
+      };
+    }
+
+    let selectedSupplier = eligibleSuppliers.find((s) => s.id === routeSim.selectedSupplier?.supplierId);
     if (!selectedSupplier) {
-      selectedSupplier = suppliers.find((s) =>
+      selectedSupplier = eligibleSuppliers.find((s) =>
         s.supportedDestinations.some((d) => cleanTo.startsWith(d.replace("*", "")))
       );
     }
-    if (!selectedSupplier && suppliers.length > 0) {
-      selectedSupplier = suppliers[0];
+    if (!selectedSupplier && eligibleSuppliers.length > 0) {
+      selectedSupplier = eligibleSuppliers[0];
     }
 
     let supplierFacingSender = effectiveSender;

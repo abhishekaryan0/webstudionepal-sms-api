@@ -4,6 +4,7 @@ import { ApiError } from "../../utils/api-error.js";
 import { decryptCredential } from "../../utils/crypto.js";
 import { logger } from "../../utils/logger.js";
 import { getSupplierAdapter, isBulkSmsBdSupplier } from "../supplier/adapters/adapter.factory.js";
+import { getTodaySupplierAttemptCounts } from "../supplier/supplier.service.js";
 import { senderSelectionEngine } from "../sender-id/sender-id-selection.engine.js";
 import { senderIdService } from "../sender-id/sender-id.service.js";
 import { destinationResolverService } from "../switching/destination-resolver.service.js";
@@ -133,19 +134,31 @@ export const smsService = {
       where: { status: "ACTIVE" },
       include: {
         endpoints: true,
-        credentials: { where: { isActive: true }, take: 1 },
+        credentials: { where: { isActive: true } },
       },
     });
 
+    const limitedSupplierIds = suppliers
+      .filter((s) => s.dailyMessageLimit && s.dailyMessageLimit > 0)
+      .map((s) => s.id);
+    const todayAttemptCounts = await getTodaySupplierAttemptCounts(limitedSupplierIds);
+    const eligibleSuppliers = suppliers.filter(
+      (s) => !s.dailyMessageLimit || s.dailyMessageLimit <= 0 || (todayAttemptCounts.get(s.id) || 0) < s.dailyMessageLimit
+    );
+
+    if (suppliers.length > 0 && eligibleSuppliers.length === 0) {
+      throw ApiError.tooManyRequests("Daily SMS limit reached for all active suppliers");
+    }
+
     // Select supplier via routing engine decision or destination fallback
-    let selectedSupplier = suppliers.find((s) => s.id === routeSim.selectedSupplier?.supplierId);
+    let selectedSupplier = eligibleSuppliers.find((s) => s.id === routeSim.selectedSupplier?.supplierId);
     if (!selectedSupplier) {
-      selectedSupplier = suppliers.find((s) =>
+      selectedSupplier = eligibleSuppliers.find((s) =>
         s.supportedDestinations.some((d) => cleanTo.startsWith(d.replace("*", "")))
       );
     }
-    if (!selectedSupplier && suppliers.length > 0) {
-      selectedSupplier = suppliers[0]; // Fallback to first available active supplier
+    if (!selectedSupplier && eligibleSuppliers.length > 0) {
+      selectedSupplier = eligibleSuppliers[0]; // Fallback to first available active supplier within daily limit
     }
 
     // Resolve customer intelligent retry enrollment & policy (non-enrolled customers stay on standard flow)

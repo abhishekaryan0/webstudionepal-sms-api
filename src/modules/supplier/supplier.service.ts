@@ -66,6 +66,7 @@ function serializeSupplier(supplier: any) {
     costPerSms,
     lowBalanceThreshold,
     tpsLimit: supplier.tpsLimit,
+    dailyMessageLimit: supplier.dailyMessageLimit ?? null,
     timeoutMs: supplier.timeoutMs,
     retryCount: supplier.retryCount,
     dlrSupported: supplier.dlrSupported,
@@ -93,6 +94,40 @@ function serializeSupplier(supplier: any) {
     createdAt: supplier.createdAt,
     updatedAt: supplier.updatedAt,
   };
+}
+
+export async function getTodaySupplierAttemptCounts(
+  supplierIds: string[],
+): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  if (supplierIds.length === 0) return counts;
+
+  const startOfToday = new Date();
+  startOfToday.setUTCHours(0, 0, 0, 0);
+
+  const grouped = await prisma.supplierAttempt.groupBy({
+    by: ["supplierId"],
+    where: {
+      supplierId: { in: supplierIds },
+      status: "SUCCESS",
+      createdAt: { gte: startOfToday },
+    },
+    _count: { _all: true },
+  });
+
+  for (const row of grouped) {
+    counts.set(row.supplierId, row._count._all);
+  }
+  return counts;
+}
+
+export async function isSupplierWithinDailyLimit(
+  supplierId: string,
+  dailyMessageLimit?: number | null,
+): Promise<boolean> {
+  if (!dailyMessageLimit || dailyMessageLimit <= 0) return true;
+  const counts = await getTodaySupplierAttemptCounts([supplierId]);
+  return (counts.get(supplierId) || 0) < dailyMessageLimit;
 }
 
 export const supplierService = {
@@ -265,6 +300,8 @@ export const supplierService = {
         status: data.status,
         defaultCurrency: data.currency,
         tpsLimit: data.tpsLimit,
+        dailyMessageLimit:
+          data.dailyMessageLimit && data.dailyMessageLimit > 0 ? data.dailyMessageLimit : null,
         timeoutMs: data.timeoutMs,
         retryCount: data.retryCount,
         dlrSupported: data.dlrSupported,
@@ -463,6 +500,12 @@ export const supplierService = {
         status: data.status !== undefined ? data.status : undefined,
         defaultCurrency: data.currency !== undefined ? data.currency : undefined,
         tpsLimit: data.tpsLimit !== undefined ? data.tpsLimit : undefined,
+        dailyMessageLimit:
+          data.dailyMessageLimit !== undefined
+            ? data.dailyMessageLimit && data.dailyMessageLimit > 0
+              ? data.dailyMessageLimit
+              : null
+            : undefined,
         timeoutMs: data.timeoutMs !== undefined ? data.timeoutMs : undefined,
         retryCount: data.retryCount !== undefined ? data.retryCount : undefined,
         dlrSupported: data.dlrSupported !== undefined ? data.dlrSupported : undefined,
