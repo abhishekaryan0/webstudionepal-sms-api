@@ -8,6 +8,11 @@ const QUICKCONNECT_API_TOKEN = process.env.QUICKCONNECT_API_TOKEN || "";
 const QUICKCONNECT_MOBILE = process.env.QUICKCONNECT_MOBILE || "";
 const QUICKCONNECT_PASSWORD = process.env.QUICKCONNECT_PASSWORD || "";
 
+const MINDTREE_SMPP_HOST = process.env.MINDTREE_SMPP_HOST || "";
+const MINDTREE_SMPP_PORT = parseInt(process.env.MINDTREE_SMPP_PORT || "20002", 10);
+const MINDTREE_SMPP_USER = process.env.MINDTREE_SMPP_USER || "";
+const MINDTREE_SMPP_PASS = process.env.MINDTREE_SMPP_PASS || "";
+
 async function upsertNestSms() {
   if (!NEST_SMS_KEY) {
     console.warn("Skipping Nest SMS: NEST_SMS_API_KEY env var is not set.");
@@ -267,9 +272,105 @@ async function upsertQuickConnect() {
   console.log("QuickConnect:", { testResult });
 }
 
+async function upsertMindtree234() {
+  if (!MINDTREE_SMPP_HOST || !MINDTREE_SMPP_USER || !MINDTREE_SMPP_PASS) {
+    console.warn("Skipping mindtree234 SMPP: MINDTREE_SMPP_HOST/USER/PASS env vars are not set.");
+    return;
+  }
+
+  const code = "SUP-MINDTREE234";
+  const encPass = encryptCredential(MINDTREE_SMPP_PASS);
+  const apiBaseUrl = `smpp://${MINDTREE_SMPP_HOST}:${MINDTREE_SMPP_PORT}`;
+
+  const existing = await prisma.supplier.findUnique({ where: { code } });
+  const supplier = existing
+    ? await prisma.supplier.update({
+        where: { id: existing.id },
+        data: {
+          name: "mindtree234",
+          companyName: "mindtree234 SMPP",
+          country: "Nepal",
+          supportedDestinations: ["+977"],
+          protocol: "SMPP",
+          apiBaseUrl,
+          authMethod: "SMPP_CREDENTIALS",
+          status: "ACTIVE",
+          defaultCurrency: "NPR",
+          tpsLimit: 100,
+          timeoutMs: 8000,
+          dlrSupported: true,
+          balanceMonitoring: false,
+          metadata: { adapterType: "smpp", protocol: "SMPP", host: MINDTREE_SMPP_HOST, port: MINDTREE_SMPP_PORT },
+        },
+      })
+    : await prisma.supplier.create({
+        data: {
+          code,
+          name: "mindtree234",
+          companyName: "mindtree234 SMPP",
+          country: "Nepal",
+          supportedDestinations: ["+977"],
+          protocol: "SMPP",
+          apiBaseUrl,
+          authMethod: "SMPP_CREDENTIALS",
+          status: "ACTIVE",
+          connectionStatus: "DISCONNECTED",
+          defaultCurrency: "NPR",
+          tpsLimit: 100,
+          timeoutMs: 8000,
+          retryCount: 3,
+          dlrSupported: true,
+          balanceMonitoring: false,
+          metadata: { adapterType: "smpp", protocol: "SMPP", host: MINDTREE_SMPP_HOST, port: MINDTREE_SMPP_PORT },
+          balance: { create: { balance: 0, currency: "NPR", lowBalanceThreshold: 100 } },
+          connections: {
+            create: {
+              name: "mindtree234 SMPP Transceiver",
+              protocol: "SMPP",
+              host: MINDTREE_SMPP_HOST,
+              port: MINDTREE_SMPP_PORT,
+              bindType: "TRANSCEIVER",
+              status: "DISCONNECTED",
+            },
+          },
+          dlrConfiguration: {
+            create: { mode: "SMPP_DELIVER_SM" },
+          },
+          routes: {
+            create: {
+              routeName: "mindtree234 Nepal SMPP",
+              routeCode: "RT-SUP-MINDTREE234",
+              prefix: "977",
+              priority: 1,
+              weight: 100,
+              costPerSms: 0.45,
+              status: "Active",
+            },
+          },
+        },
+      });
+
+  await prisma.supplierCredentials.deleteMany({ where: { supplierId: supplier.id } });
+  await prisma.supplierCredentials.create({
+    data: {
+      supplierId: supplier.id,
+      authMethod: "SMPP_CREDENTIALS",
+      username: MINDTREE_SMPP_USER,
+      encryptedPassword: encPass.encrypted,
+      iv: encPass.iv,
+      authTag: encPass.authTag,
+      isActive: true,
+    },
+  });
+
+  const testResult = await supplierService.testConnection(supplier.id);
+  console.log("mindtree234 SMPP:", { testResult });
+}
+
 async function main() {
   await upsertNestSms();
   await upsertQuickConnect();
+  await upsertMindtree234();
   await prisma.$disconnect();
 }
 
