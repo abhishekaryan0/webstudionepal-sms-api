@@ -16,6 +16,8 @@ import {
 import { getSupplierAdapter, isBulkSmsBdSupplier } from "../supplier/adapters/adapter.factory.js";
 import { smppSessionManager } from "./smpp-session.manager.js";
 import { env } from "../../config/env.js";
+import { dlrPolicyService } from "../dlr-retry/dlr-policy.service.js";
+import { dlrRetryEngine } from "../dlr-retry/dlr-retry.engine.js";
 
 // Cryptographically secure SMPP password generator (SMPP 3.4 max length compatible)
 function generateSecureSmppPassword(length = 10): string {
@@ -1253,6 +1255,13 @@ export const smppService = {
       supplierFacingSender = selectedSupplier.defaultSenderId;
     }
 
+    // Resolve customer intelligent retry enrollment & policy (non-enrolled customers stay on standard flow)
+    const retryPolicy = await dlrPolicyService.resolveEffectivePolicy(
+      account.customerId,
+      (destResolution as any).mobileCountryId || null,
+      (destResolution as any).mobileNetworkId || null
+    );
+
     // 9. Atomic Transaction: Record CustomerMessage, Deduct Wallet, Update SMPP Usage
     await prisma.$transaction(async (tx) => {
       await tx.customerMessage.create({
@@ -1278,6 +1287,16 @@ export const smppService = {
           mnc: destResolution.mnc || null,
           operatorName: destResolution.operatorName || null,
           countryIso: destResolution.countryName || null,
+          intelligentRetryEnabled: retryPolicy.enrolled,
+          logicalStatus: retryPolicy.enrolled ? "ENROUTE" : null,
+          currentAttempt: 1,
+          maxAttempts: retryPolicy.enrolled ? retryPolicy.maxAttempts : 1,
+          retryDeadline: retryPolicy.enrolled
+            ? new Date(Date.now() + retryPolicy.messageValiditySeconds * 1000)
+            : null,
+          totalSupplierCost: selectedSupplier ? 0.005 : 0.0,
+          mobileCountryId: (destResolution as any).mobileCountryId || null,
+          mobileNetworkId: (destResolution as any).mobileNetworkId || null,
         },
       });
 
@@ -1405,19 +1424,31 @@ export const smppService = {
             });
 
             if (isBulkSmsBd) {
-              const sentDlr = await smppService
-                .dispatchDlr({
-                  messageId,
-                  recipient: cleanTo,
-                  status: "DELIVERED",
-                  submittedAt: updatedMsg.createdAt,
-                  deliveredAt: now,
-                })
-                .catch(() => false);
-              if (sentDlr) {
-                await prisma.customerMessage
-                  .update({ where: { id: updatedMsg.id }, data: { webhookSent: true } })
+              if (retryPolicy.enrolled) {
+                await dlrRetryEngine
+                  .ingestSupplierDlr({
+                    supplierId,
+                    messageId,
+                    supplierMessageId: supMsgId,
+                    rawStatus: "DELIVRD",
+                    rawPayload: { supplierMessageId: supMsgId, status: "DELIVRD" },
+                  })
                   .catch(() => {});
+              } else {
+                const sentDlr = await smppService
+                  .dispatchDlr({
+                    messageId,
+                    recipient: cleanTo,
+                    status: "DELIVERED",
+                    submittedAt: updatedMsg.createdAt,
+                    deliveredAt: now,
+                  })
+                  .catch(() => false);
+                if (sentDlr) {
+                  await prisma.customerMessage
+                    .update({ where: { id: updatedMsg.id }, data: { webhookSent: true } })
+                    .catch(() => {});
+                }
               }
             }
           } else {
@@ -1428,9 +1459,32 @@ export const smppService = {
                 supplierStatus: "REJECTED_BY_CARRIER",
               },
             });
+            if (retryPolicy.enrolled) {
+              await dlrRetryEngine
+                .ingestSupplierDlr({
+                  supplierId,
+                  messageId,
+                  rawStatus: "REJECTED_BY_CARRIER",
+                  rawErrorCode: `HTTP_${dispatchRes?.statusCode || 502}`,
+                  rawPayload: dispatchRes?.rawResponse || { error: dispatchRes?.errorMessage },
+                })
+                .catch(() => {});
+            }
           }
         } catch (err: any) {
           console.error(`[SMPP] Carrier dispatch error (${supplierName}):`, err.message);
+          if (retryPolicy.enrolled) {
+            await dlrRetryEngine
+              .ingestSupplierDlr({
+                supplierId,
+                messageId,
+                rawStatus: "SUBMISSION_UNKNOWN",
+                rawErrorCode: "TIMEOUT",
+                isSubmissionTimeout: true,
+                rawPayload: { error: err?.message },
+              })
+              .catch(() => {});
+          }
         }
       })();
     }

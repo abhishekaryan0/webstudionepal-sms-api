@@ -20,6 +20,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:studio": "prisma studio",
     "db:seed": "tsx prisma/seed.ts",
+    "db:seed-nepal-suppliers": "tsx prisma/seed-nepal-suppliers.ts",
     "prisma:seed": "tsx prisma/seed.ts",
     "postinstall": "prisma generate"
   },

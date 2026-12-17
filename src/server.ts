@@ -1,13 +1,17 @@
 import { app } from "./app.js";
 import { env } from "./config/env.js";
 import { prisma } from "./lib/prisma.js";
+import { logger } from "./utils/logger.js";
+import { startDlrRetryWorker, stopDlrRetryWorker } from "./modules/dlr-retry/dlr-retry.worker.js";
 
 const server = app.listen(env.PORT, () => {
-  console.log(`WebstudioSMS API running on http://localhost:${env.PORT} [${env.NODE_ENV}]`);
+  logger.info("Server", `WebstudioSMS API running on http://localhost:${env.PORT} [${env.NODE_ENV}]`);
+  startDlrRetryWorker();
 });
 
 const shutdown = async (signal: string) => {
-  console.log(`${signal} received, shutting down...`);
+  logger.info("Server", `${signal} received, shutting down...`);
+  await stopDlrRetryWorker();
   server.close(async () => {
     await prisma.$disconnect();
     process.exit(0);
@@ -18,5 +22,5 @@ const shutdown = async (signal: string) => {
 process.on("SIGINT", () => void shutdown("SIGINT"));
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("unhandledRejection", (reason) => {
-  console.error("Unhandled rejection:", reason);
+  logger.error("Server", "Unhandled rejection", { reason: reason instanceof Error ? reason.message : String(reason) });
 });

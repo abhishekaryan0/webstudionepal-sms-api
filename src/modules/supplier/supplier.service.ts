@@ -8,6 +8,36 @@ import {
   ListSuppliersQuery,
 } from "./supplier.schema.js";
 
+function extractSupplierCredentials(credentials: any[] = []): {
+  username: string;
+  password: string;
+  apiKey: string;
+} {
+  let username = "";
+  let password = "";
+  let apiKey = "";
+
+  for (const cred of credentials) {
+    if (!username && cred?.username) username = cred.username;
+    if (!password && cred?.encryptedPassword && cred.iv && cred.authTag) {
+      try {
+        password = decryptCredential(cred.encryptedPassword, cred.iv, cred.authTag);
+      } catch {
+        // try next credential row
+      }
+    }
+    if (!apiKey && cred?.encryptedApiKey && cred.iv && cred.authTag) {
+      try {
+        apiKey = decryptCredential(cred.encryptedApiKey, cred.iv, cred.authTag);
+      } catch {
+        // try next credential row
+      }
+    }
+  }
+
+  return { username, password, apiKey };
+}
+
 function serializeSupplier(supplier: any) {
   const creds = supplier.credentials && supplier.credentials[0];
   const balance = supplier.balance ? Number(supplier.balance.balance) : 0;
@@ -543,32 +573,14 @@ export const supplierService = {
       throw ApiError.notFound("Supplier not found");
     }
 
-    const cred = supplier.credentials[0];
-    let password = "";
-    let apiKey = "";
-
-    if (cred?.encryptedPassword && cred.iv && cred.authTag) {
-      try {
-        password = decryptCredential(cred.encryptedPassword, cred.iv, cred.authTag);
-      } catch {
-        // failed decrypt
-      }
-    }
-
-    if (cred?.encryptedApiKey && cred.iv && cred.authTag) {
-      try {
-        apiKey = decryptCredential(cred.encryptedApiKey, cred.iv, cred.authTag);
-      } catch {
-        // failed decrypt
-      }
-    }
+    const { username, password, apiKey } = extractSupplierCredentials(supplier.credentials);
 
     const baseUrl = supplier.apiBaseUrl || "http://localhost:20003";
     const adapter = getSupplierAdapter(supplier.code, supplier.metadata);
 
     // Perform live connection test against actual documented API
     const result = await adapter.testConnection(baseUrl, {
-      username: cred?.username || "",
+      username,
       password,
       apiKey,
     });
@@ -612,7 +624,7 @@ export const supplierService = {
         endpoint: `${baseUrl}/test-connection`,
         method: "GET",
         action: "TEST_CONNECTION",
-        requestPayload: { account: cred?.username || "anonymous" },
+        requestPayload: { account: username || "anonymous" },
       },
     });
 
@@ -658,28 +670,11 @@ export const supplierService = {
       throw ApiError.notFound("Supplier not found");
     }
 
-    const cred = supplier.credentials[0];
-    let password = "";
-    let apiKey = "";
-
-    if (cred?.encryptedPassword && cred.iv && cred.authTag) {
-      try {
-        password = decryptCredential(cred.encryptedPassword, cred.iv, cred.authTag);
-      } catch {
-        // ignore
-      }
-    }
-    if (cred?.encryptedApiKey && cred.iv && cred.authTag) {
-      try {
-        apiKey = decryptCredential(cred.encryptedApiKey, cred.iv, cred.authTag);
-      } catch {
-        // ignore
-      }
-    }
+    const { username, password, apiKey } = extractSupplierCredentials(supplier.credentials);
 
     const adapter = getSupplierAdapter(supplier.code, supplier.metadata);
     const balanceResult = await adapter.getBalance(supplier.apiBaseUrl || "http://localhost:20003", {
-      username: cred?.username || "",
+      username,
       password,
       apiKey,
     });

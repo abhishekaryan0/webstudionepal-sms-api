@@ -1,5 +1,6 @@
 import ipaddr from "ipaddr.js";
 import { prisma } from "../../lib/prisma.js";
+import { logger } from "../../utils/logger.js";
 import { ApiError } from "../../utils/api-error.js";
 import {
   CreateIpWhitelistInput,
@@ -294,8 +295,8 @@ export const ipWhitelistService = {
           reason: data.reason,
         },
       });
-    } catch (err) {
-      console.error("[IpWhitelistService] Failed to record access log:", err);
+    } catch (err: any) {
+      logger.error("IpWhitelistService", "Failed to record access log", { error: err?.message });
     }
   },
 

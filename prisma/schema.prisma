@@ -469,6 +469,10 @@ model Customer {
   senderIdGroups         SenderIdGroup[]
   senderIdPolicies       SenderIdSelectionPolicy[]
   senderIdUsages         SenderIdUsage[]
+  retryEnrollment        CustomerRetryEnrollment?
+  dlrPolicy              CustomerDlrPolicy?
+  countryDlrPolicies     CustomerCountryDlrPolicy[]
+  operatorDlrPolicies    CustomerOperatorDlrPolicy[]
 
   @@index([customerCode])
   @@index([accountStatus])
@@ -699,11 +703,25 @@ model CustomerMessage {
   routeId            String?       @map("route_id")
   route              RoutingRule?  @relation(fields: [routeId], references: [id], onDelete: SetNull)
   routeGroupId       String?       @map("route_group_id")
-  mcc                String?
-  mnc                String?
-  operatorName       String?       @map("operator_name")
-  countryIso         String?       @map("country_iso")
-  attempts           SupplierAttempt[]
+  mcc                      String?
+  mnc                      String?
+  operatorName             String?       @map("operator_name")
+  countryIso               String?       @map("country_iso")
+  intelligentRetryEnabled  Boolean       @default(false) @map("intelligent_retry_enabled")
+  logicalStatus            String?       @map("logical_status")
+  currentAttempt           Int           @default(1) @map("current_attempt")
+  maxAttempts              Int           @default(1) @map("max_attempts")
+  retryDeadline            DateTime?     @map("retry_deadline")
+  deliveredAt              DateTime?     @map("delivered_at")
+  finalDlrSentAt           DateTime?     @map("final_dlr_sent_at")
+  totalSupplierCost        Decimal       @default(0.0) @map("total_supplier_cost") @db.Decimal(10, 6)
+  retrySupplierCost        Decimal       @default(0.0) @map("retry_supplier_cost") @db.Decimal(10, 6)
+  mobileCountryId          String?       @map("mobile_country_id")
+  mobileNetworkId          String?       @map("mobile_network_id")
+  attempts                 SupplierAttempt[]
+  dlrEvents                SmsDlrEvent[]
+  retryJobs                DlrRetryJob[]
+  dlrNotifications         DlrNotificationOutbox[]
   createdAt          DateTime      @default(now()) @map("created_at")
   updatedAt          DateTime      @updatedAt @map("updated_at")
 
@@ -1356,17 +1374,21 @@ model MobileCountry {
   countryName String   @map("country_name")
   iso2        String   @unique
   iso3        String   @unique
-  callingCode String   @map("calling_code")
-  mcc         String
-  status      String   @default("ACTIVE")
+  callingCode         String   @map("calling_code")
+  mcc                 String
+  defaultCurrencyCode String?  @map("default_currency_code") @db.VarChar(3)
+  status              String   @default("ACTIVE")
   active      Boolean  @default(true)
   isShared    Boolean  @default(false) @map("is_shared")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  networks          MobileNetwork[]
-  prefixes          MobileNumberPrefix[]
-  routingConditions RoutingCondition[]
+  networks            MobileNetwork[]
+  prefixes            MobileNumberPrefix[]
+  routingConditions   RoutingCondition[]
+  countryDlrPolicy    CountryDlrPolicy?
+  customerDlrPolicies CustomerCountryDlrPolicy[]
+  operatorDlrPolicies CustomerOperatorDlrPolicy[]
 
   @@index([callingCode])
   @@index([mcc])
@@ -1397,8 +1419,9 @@ model MobileNetwork {
   createdAt             DateTime       @default(now()) @map("created_at")
   updatedAt             DateTime       @updatedAt @map("updated_at")
 
-  prefixes          MobileNumberPrefix[]
-  routingConditions RoutingCondition[]
+  prefixes            MobileNumberPrefix[]
+  routingConditions   RoutingCondition[]
+  operatorDlrPolicies CustomerOperatorDlrPolicy[]
 
   @@index([mobileCountryId])
   @@index([mcc])
@@ -1589,13 +1612,318 @@ model SupplierAttempt {
   responsePayload   String?         @map("response_payload")
   statusCode        Int?            @map("status_code")
   status            String          @default("SUCCESS")
-  supplierMessageId String?         @map("supplier_message_id")
-  latencyMs         Int?            @map("latency_ms")
-  cost              Decimal         @default(0.0) @db.Decimal(10, 6)
-  errorMessage      String?         @map("error_message")
-  createdAt         DateTime        @default(now()) @map("created_at")
+  supplierMessageId   String?         @map("supplier_message_id")
+  latencyMs           Int?            @map("latency_ms")
+  cost                Decimal         @default(0.0) @db.Decimal(10, 6)
+  errorMessage        String?         @map("error_message")
+  submissionStatus    String?         @map("submission_status")
+  deliveryStatus      String?         @map("delivery_status")
+  rawProviderStatus   String?         @map("raw_provider_status")
+  providerErrorCode   String?         @map("provider_error_code")
+  normalizedErrorCode String?         @map("normalized_error_code")
+  failureCategory     String?         @map("failure_category")
+  isFinal             Boolean         @default(false) @map("is_final")
+  isRetryable         Boolean         @default(false) @map("is_retryable")
+  acknowledgedAt      DateTime?       @map("acknowledged_at")
+  deliveredAt         DateTime?       @map("delivered_at")
+  failedAt            DateTime?       @map("failed_at")
+  createdAt           DateTime        @default(now()) @map("created_at")
 
   @@index([messageId])
   @@index([supplierId])
   @@map("supplier_attempts")
+}
+
+// ==========================================
+// ADMIN-CONTROLLED DLR QUALITY & INTELLIGENT RETRY SYSTEM
+// ==========================================
+
+enum RetryEnrollmentStatus {
+  DISABLED
+  ENABLED
+  SUSPENDED
+  PENDING_CONFIGURATION
+}
+
+model CustomerRetryEnrollment {
+  id                      String                @id @default(uuid())
+  customerId              String                @unique @map("customer_id")
+  customer                Customer              @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  status                  RetryEnrollmentStatus @default(DISABLED)
+  enabled                 Boolean               @default(false)
+  assignedDefaultPolicyId String?               @map("assigned_default_policy_id")
+  allowGlobalFallback     Boolean               @default(false) @map("allow_global_fallback")
+  enabledAt               DateTime?             @map("enabled_at")
+  disabledAt              DateTime?             @map("disabled_at")
+  updatedBy               String?               @map("updated_by")
+  createdAt               DateTime              @default(now()) @map("created_at")
+  updatedAt               DateTime              @updatedAt @map("updated_at")
+
+  @@index([enabled])
+  @@index([status])
+  @@map("customer_retry_enrollments")
+}
+
+model GlobalDlrPolicy {
+  id                              String   @id @default(uuid())
+  name                            String   @unique
+  targetDlrPercentage             Decimal  @default(75.0) @map("target_dlr_percentage") @db.Decimal(5, 2)
+  minimumDlrPercentage            Decimal  @default(70.0) @map("minimum_dlr_percentage") @db.Decimal(5, 2)
+  warningThreshold                Decimal  @default(72.0) @map("warning_threshold") @db.Decimal(5, 2)
+  criticalThreshold               Decimal  @default(65.0) @map("critical_threshold") @db.Decimal(5, 2)
+  measurementWindowHours          Int      @default(24) @map("measurement_window_hours")
+  minimumSampleSize               Int      @default(100) @map("minimum_sample_size")
+  maxAttempts                     Int      @default(3) @map("max_attempts")
+  maxAlternativeSuppliers         Int      @default(2) @map("max_alternative_suppliers")
+  retryDelaySeconds               Int      @default(30) @map("retry_delay_seconds")
+  backoffStrategy                 String   @default("EXPONENTIAL") @map("backoff_strategy")
+  messageValiditySeconds          Int      @default(1800) @map("message_validity_seconds")
+  retryTemporaryFailures          Boolean  @default(true) @map("retry_temporary_failures")
+  retryPermanentFailures          Boolean  @default(false) @map("retry_permanent_failures")
+  sameSupplierRetryEnabled        Boolean  @default(false) @map("same_supplier_retry_enabled")
+  alternativeSupplierRetryEnabled Boolean  @default(true) @map("alternative_supplier_retry_enabled")
+  dlrNotificationMode             String   @default("FINAL_ONLY") @map("dlr_notification_mode")
+  maxSupplierCostPerMessage       Decimal? @map("max_supplier_cost_per_message") @db.Decimal(10, 6)
+  routeQualityWeights             Json?    @map("route_quality_weights")
+  active                          Boolean  @default(true)
+  createdAt                       DateTime @default(now()) @map("created_at")
+  updatedAt                       DateTime @updatedAt @map("updated_at")
+
+  @@map("global_dlr_policies")
+}
+
+model CustomerDlrPolicy {
+  id                              String   @id @default(uuid())
+  customerId                      String   @unique @map("customer_id")
+  customer                        Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  policyName                      String   @default("Customer Default Policy") @map("policy_name")
+  targetDlrPercentage             Decimal  @default(75.0) @map("target_dlr_percentage") @db.Decimal(5, 2)
+  minimumDlrPercentage            Decimal  @default(70.0) @map("minimum_dlr_percentage") @db.Decimal(5, 2)
+  warningThreshold                Decimal  @default(72.0) @map("warning_threshold") @db.Decimal(5, 2)
+  criticalThreshold               Decimal  @default(65.0) @map("critical_threshold") @db.Decimal(5, 2)
+  measurementWindowHours          Int      @default(24) @map("measurement_window_hours")
+  minimumSampleSize               Int      @default(100) @map("minimum_sample_size")
+  maxAttempts                     Int      @default(3) @map("max_attempts")
+  maxAlternativeSuppliers         Int      @default(2) @map("max_alternative_suppliers")
+  retryDelaySeconds               Int      @default(30) @map("retry_delay_seconds")
+  backoffStrategy                 String   @default("EXPONENTIAL") @map("backoff_strategy")
+  messageValiditySeconds          Int      @default(1800) @map("message_validity_seconds")
+  retryTemporaryFailures          Boolean  @default(true) @map("retry_temporary_failures")
+  retryPermanentFailures          Boolean  @default(false) @map("retry_permanent_failures")
+  sameSupplierRetryEnabled        Boolean  @default(false) @map("same_supplier_retry_enabled")
+  alternativeSupplierRetryEnabled Boolean  @default(true) @map("alternative_supplier_retry_enabled")
+  dlrNotificationMode             String   @default("FINAL_ONLY") @map("dlr_notification_mode")
+  maxSupplierCostPerMessage       Decimal? @map("max_supplier_cost_per_message") @db.Decimal(10, 6)
+  active                          Boolean  @default(true)
+  createdAt                       DateTime @default(now()) @map("created_at")
+  updatedAt                       DateTime @updatedAt @map("updated_at")
+
+  @@map("customer_dlr_policies")
+}
+
+model CountryDlrPolicy {
+  id                      String        @id @default(uuid())
+  mobileCountryId         String        @unique @map("mobile_country_id")
+  country                 MobileCountry @relation(fields: [mobileCountryId], references: [id], onDelete: Cascade)
+  targetDlrPercentage     Decimal       @default(75.0) @map("target_dlr_percentage") @db.Decimal(5, 2)
+  minimumDlrPercentage    Decimal       @default(70.0) @map("minimum_dlr_percentage") @db.Decimal(5, 2)
+  warningThreshold        Decimal       @default(72.0) @map("warning_threshold") @db.Decimal(5, 2)
+  criticalThreshold       Decimal       @default(65.0) @map("critical_threshold") @db.Decimal(5, 2)
+  measurementWindowHours  Int           @default(24) @map("measurement_window_hours")
+  minimumSampleSize       Int           @default(100) @map("minimum_sample_size")
+  maxAttempts             Int           @default(3) @map("max_attempts")
+  maxAlternativeSuppliers Int           @default(2) @map("max_alternative_suppliers")
+  retryDelaySeconds       Int           @default(30) @map("retry_delay_seconds")
+  backoffStrategy         String        @default("EXPONENTIAL") @map("backoff_strategy")
+  messageValiditySeconds  Int           @default(1800) @map("message_validity_seconds")
+  autoRouteManagement     Boolean       @default(true) @map("auto_route_management")
+  retryEnabled            Boolean       @default(true) @map("retry_enabled")
+  active                  Boolean       @default(true)
+  createdAt               DateTime      @default(now()) @map("created_at")
+  updatedAt               DateTime      @updatedAt @map("updated_at")
+
+  @@map("country_dlr_policies")
+}
+
+model CustomerCountryDlrPolicy {
+  id                              String        @id @default(uuid())
+  customerId                      String        @map("customer_id")
+  customer                        Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  mobileCountryId                 String        @map("mobile_country_id")
+  country                         MobileCountry @relation(fields: [mobileCountryId], references: [id], onDelete: Cascade)
+  targetDlrPercentage             Decimal       @default(75.0) @map("target_dlr_percentage") @db.Decimal(5, 2)
+  minimumDlrPercentage            Decimal       @default(70.0) @map("minimum_dlr_percentage") @db.Decimal(5, 2)
+  warningThreshold                Decimal       @default(72.0) @map("warning_threshold") @db.Decimal(5, 2)
+  criticalThreshold               Decimal       @default(65.0) @map("critical_threshold") @db.Decimal(5, 2)
+  measurementWindowHours          Int           @default(24) @map("measurement_window_hours")
+  minimumSampleSize               Int           @default(100) @map("minimum_sample_size")
+  maxAttempts                     Int           @default(3) @map("max_attempts")
+  maxAlternativeSuppliers         Int           @default(2) @map("max_alternative_suppliers")
+  retryEnabled                    Boolean       @default(true) @map("retry_enabled")
+  retryTemporaryFailures          Boolean       @default(true) @map("retry_temporary_failures")
+  retryPermanentFailures          Boolean       @default(false) @map("retry_permanent_failures")
+  sameSupplierRetryEnabled        Boolean       @default(false) @map("same_supplier_retry_enabled")
+  alternativeSupplierRetryEnabled Boolean       @default(true) @map("alternative_supplier_retry_enabled")
+  retryDelaySeconds               Int           @default(30) @map("retry_delay_seconds")
+  backoffStrategy                 String        @default("EXPONENTIAL") @map("backoff_strategy")
+  messageValiditySeconds          Int           @default(1800) @map("message_validity_seconds")
+  maxSupplierCostPerMessage       Decimal?      @map("max_supplier_cost_per_message") @db.Decimal(10, 6)
+  active                          Boolean       @default(true)
+  createdAt                       DateTime      @default(now()) @map("created_at")
+  updatedAt                       DateTime      @updatedAt @map("updated_at")
+
+  @@unique([customerId, mobileCountryId])
+  @@index([customerId])
+  @@index([mobileCountryId])
+  @@map("customer_country_dlr_policies")
+}
+
+model CustomerOperatorDlrPolicy {
+  id                              String        @id @default(uuid())
+  customerId                      String        @map("customer_id")
+  customer                        Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  mobileCountryId                 String        @map("mobile_country_id")
+  country                         MobileCountry @relation(fields: [mobileCountryId], references: [id], onDelete: Cascade)
+  mobileNetworkId                 String        @map("mobile_network_id")
+  mobileNetwork                   MobileNetwork @relation(fields: [mobileNetworkId], references: [id], onDelete: Cascade)
+  targetDlrPercentage             Decimal       @default(75.0) @map("target_dlr_percentage") @db.Decimal(5, 2)
+  minimumDlrPercentage            Decimal       @default(70.0) @map("minimum_dlr_percentage") @db.Decimal(5, 2)
+  maxAttempts                     Int           @default(3) @map("max_attempts")
+  maxAlternativeSuppliers         Int           @default(2) @map("max_alternative_suppliers")
+  retryEnabled                    Boolean       @default(true) @map("retry_enabled")
+  retryTemporaryFailures          Boolean       @default(true) @map("retry_temporary_failures")
+  retryPermanentFailures          Boolean       @default(false) @map("retry_permanent_failures")
+  sameSupplierRetryEnabled        Boolean       @default(false) @map("same_supplier_retry_enabled")
+  alternativeSupplierRetryEnabled Boolean       @default(true) @map("alternative_supplier_retry_enabled")
+  retryDelaySeconds               Int           @default(30) @map("retry_delay_seconds")
+  backoffStrategy                 String        @default("EXPONENTIAL") @map("backoff_strategy")
+  messageValiditySeconds          Int           @default(1800) @map("message_validity_seconds")
+  maxSupplierCostPerMessage       Decimal?      @map("max_supplier_cost_per_message") @db.Decimal(10, 6)
+  active                          Boolean       @default(true)
+  createdAt                       DateTime      @default(now()) @map("created_at")
+  updatedAt                       DateTime      @updatedAt @map("updated_at")
+
+  @@unique([customerId, mobileNetworkId])
+  @@index([customerId])
+  @@index([mobileNetworkId])
+  @@map("customer_operator_dlr_policies")
+}
+
+model SmsDlrEvent {
+  id                String          @id @default(uuid())
+  customerMessageId String          @map("customer_message_id")
+  message           CustomerMessage @relation(fields: [customerMessageId], references: [id], onDelete: Cascade)
+  attemptId         String?         @map("attempt_id")
+  supplierId        String?         @map("supplier_id")
+  supplierMessageId String?         @map("supplier_message_id")
+  rawPayload        Json            @map("raw_payload")
+  rawStatus         String          @map("raw_status")
+  rawErrorCode      String?         @map("raw_error_code")
+  normalizedStatus  String          @map("normalized_status")
+  failureCategory   String?         @map("failure_category")
+  isFinal           Boolean         @default(false) @map("is_final")
+  isRetryable       Boolean         @default(false) @map("is_retryable")
+  isLate            Boolean         @default(false) @map("is_late")
+  eventTimestamp    DateTime        @default(now()) @map("event_timestamp")
+  deduplicationKey  String          @unique @map("deduplication_key")
+  createdAt         DateTime        @default(now()) @map("created_at")
+
+  @@index([customerMessageId])
+  @@index([supplierMessageId])
+  @@map("sms_dlr_events")
+}
+
+model DlrRetryJob {
+  id                String          @id @default(uuid())
+  customerMessageId String          @map("customer_message_id")
+  message           CustomerMessage @relation(fields: [customerMessageId], references: [id], onDelete: Cascade)
+  customerId        String          @map("customer_id")
+  attemptNumber     Int             @map("attempt_number")
+  failedAttemptId   String?         @map("failed_attempt_id")
+  status            String          @default("PENDING")
+  nextRunAt         DateTime        @map("next_run_at")
+  attempts          Int             @default(0)
+  maxJobRetries     Int             @default(3) @map("max_job_retries")
+  lockedAt          DateTime?       @map("locked_at")
+  lockedBy          String?         @map("locked_by")
+  lastError         String?         @map("last_error")
+  reason            String?
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  @@unique([customerMessageId, attemptNumber])
+  @@index([status, nextRunAt])
+  @@index([customerId])
+  @@map("dlr_retry_jobs")
+}
+
+model DlrNotificationOutbox {
+  id                 String          @id @default(uuid())
+  customerMessageId  String          @map("customer_message_id")
+  message            CustomerMessage @relation(fields: [customerMessageId], references: [id], onDelete: Cascade)
+  notificationKey    String          @unique @map("notification_key")
+  customerId         String          @map("customer_id")
+  protocol           String          @default("SMPP")
+  notificationStatus String          @default("PENDING") @map("notification_status")
+  dlrStatus          String          @map("dlr_status")
+  payload            Json
+  attemptCount       Int             @default(0) @map("attempt_count")
+  maxAttempts        Int             @default(5) @map("max_attempts")
+  nextRetryAt        DateTime        @default(now()) @map("next_retry_at")
+  sentAt             DateTime?       @map("sent_at")
+  acknowledgedAt     DateTime?       @map("acknowledged_at")
+  lastError          String?         @map("last_error")
+  createdAt          DateTime        @default(now()) @map("created_at")
+  updatedAt          DateTime        @updatedAt @map("updated_at")
+
+  @@index([notificationStatus, nextRetryAt])
+  @@index([customerId])
+  @@map("dlr_notification_outbox")
+}
+
+// ==========================================
+// CENTRALIZED STANDARDIZED REFERENCE DATA
+// ==========================================
+
+model Currency {
+  id               String   @id @default(uuid())
+  code             String   @unique @db.VarChar(3)
+  name             String
+  symbol           String
+  decimalPrecision Int      @default(2) @map("decimal_precision")
+  active           Boolean  @default(true)
+  sourceName       String   @default("ISO 4217") @map("source_name")
+  verifiedAt       DateTime @default(now()) @map("verified_at")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@index([active])
+  @@map("currencies")
+}
+
+model Timezone {
+  id          String   @id @default(uuid())
+  identifier  String   @unique
+  displayName String   @map("display_name")
+  utcOffset   String   @map("utc_offset")
+  region      String?
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([active])
+  @@map("timezones")
+}
+
+model Language {
+  id         String   @id @default(uuid())
+  code       String   @unique @db.VarChar(10)
+  name       String
+  nativeName String?  @map("native_name")
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([active])
+  @@map("languages")
 }

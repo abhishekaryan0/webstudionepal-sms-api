@@ -1,5 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/api-error.js";
+import { logger } from "../../utils/logger.js";
 import { destinationResolverService } from "./destination-resolver.service.js";
 import { routeGroupService } from "./route-group.service.js";
 import {
@@ -66,7 +67,7 @@ async function recordRoutingAudit(
       },
     });
   } catch (err: any) {
-    console.error("[RoutingAudit] Failed to persist audit log:", err?.message);
+    logger.error("RoutingAudit", "Failed to persist audit log", { error: err?.message });
   }
 }
 
@@ -848,28 +849,25 @@ export const routingEngineService = {
           : `No verified MCC/MNC metadata available (${metadataSource}); used ${selectedRule.policyType} routing`
         : null;
 
-    // Structured routing decision log (never logs secrets or message content)
-    console.log(
-      JSON.stringify({
-        event: "ROUTING_DECISION",
-        messageId: context.messageId || null,
-        isSimulation: Boolean(context.isSimulation),
-        destinationCountry: evalContext.countryIso2,
-        mcc: operatorMcc,
-        mnc: operatorMnc,
-        metadataSource,
-        metadataStatus,
-        matchedPolicyId: selectedRule?.id || null,
-        matchedPolicyCode: selectedRule?.ruleCode || null,
-        matchedConditionId: matchedCondition?.id || null,
-        mobileNetworkId: matchedCondition?.mobileNetworkId || null,
-        matchMode: winning?.evalRes.matchMode || null,
-        selectedSupplierId: selectedSupplier?.supplierId || null,
-        routingDecision: selectedSupplier ? "ROUTE_SELECTED" : "NO_ROUTE_FOUND",
-        fallbackUsed,
-        fallbackReason,
-      })
-    );
+    // Structured routing decision log (debug-only in production, redacts sensitive fields)
+    logger.debug("RoutingEngine", "ROUTING_DECISION", {
+      messageId: context.messageId || null,
+      isSimulation: Boolean(context.isSimulation),
+      destinationCountry: evalContext.countryIso2,
+      mcc: operatorMcc,
+      mnc: operatorMnc,
+      metadataSource,
+      metadataStatus,
+      matchedPolicyId: selectedRule?.id || null,
+      matchedPolicyCode: selectedRule?.ruleCode || null,
+      matchedConditionId: matchedCondition?.id || null,
+      mobileNetworkId: matchedCondition?.mobileNetworkId || null,
+      matchMode: winning?.evalRes.matchMode || null,
+      selectedSupplierId: selectedSupplier?.supplierId || null,
+      routingDecision: selectedSupplier ? "ROUTE_SELECTED" : "NO_ROUTE_FOUND",
+      fallbackUsed,
+      fallbackReason,
+    });
 
     const sellingRate = selectedRule ? Number(selectedRule.customerSellingRate) : 0.015;
     const supplierCost = selectedSupplier

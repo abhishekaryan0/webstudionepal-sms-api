@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/api-error.js";
 import { decryptCredential } from "../../utils/crypto.js";
+import { logger } from "../../utils/logger.js";
 import { getSupplierAdapter, isBulkSmsBdSupplier } from "../supplier/adapters/adapter.factory.js";
 import { senderSelectionEngine } from "../sender-id/sender-id-selection.engine.js";
 import { senderIdService } from "../sender-id/sender-id.service.js";
@@ -11,6 +12,8 @@ import {
   NetworkMetadataSource,
   NetworkMetadataStatus,
 } from "../switching/routing-engine.service.js";
+import { dlrPolicyService } from "../dlr-retry/dlr-policy.service.js";
+import { dlrRetryEngine } from "../dlr-retry/dlr-retry.engine.js";
 
 interface SendSmsRequest {
   to: string;
@@ -145,6 +148,13 @@ export const smsService = {
       selectedSupplier = suppliers[0]; // Fallback to first available active supplier
     }
 
+    // Resolve customer intelligent retry enrollment & policy (non-enrolled customers stay on standard flow)
+    const retryPolicy = await dlrPolicyService.resolveEffectivePolicy(
+      customer.id,
+      (destResolution as any).mobileCountryId || null,
+      (destResolution as any).mobileNetworkId || null
+    );
+
     let supplierMessageId: string | null = null;
     let messageStatus: "ACCEPTED" | "SUBMITTED" | "DELIVERED" | "FAILED" = "ACCEPTED";
     let supplierStatus = "QUEUED";
@@ -163,32 +173,38 @@ export const smsService = {
 
     if (selectedSupplier && selectedSupplier.apiBaseUrl) {
       const adapter = getSupplierAdapter(selectedSupplier.code, selectedSupplier.metadata);
-      const cred = selectedSupplier.credentials[0];
-
+      let username: string | undefined = undefined;
       let apiKey: string | undefined = undefined;
-      if (cred?.encryptedApiKey && cred.iv && cred.authTag) {
-        try {
-          apiKey = decryptCredential(cred.encryptedApiKey, cred.iv, cred.authTag);
-        } catch {
-          apiKey = cred.encryptedApiKey;
-        }
-      } else if (cred?.encryptedApiKey) {
-        apiKey = cred.encryptedApiKey;
-      }
-
       let password: string | undefined = undefined;
-      if (cred?.encryptedPassword && cred.iv && cred.authTag) {
-        try {
-          password = decryptCredential(cred.encryptedPassword, cred.iv, cred.authTag);
-        } catch {
-          password = cred.encryptedPassword;
+
+      for (const cred of selectedSupplier.credentials || []) {
+        if (!username && cred?.username) username = cred.username;
+        if (!apiKey && cred?.encryptedApiKey) {
+          if (cred.iv && cred.authTag) {
+            try {
+              apiKey = decryptCredential(cred.encryptedApiKey, cred.iv, cred.authTag);
+            } catch {
+              apiKey = cred.encryptedApiKey;
+            }
+          } else {
+            apiKey = cred.encryptedApiKey;
+          }
         }
-      } else if (cred?.encryptedPassword) {
-        password = cred.encryptedPassword;
+        if (!password && cred?.encryptedPassword) {
+          if (cred.iv && cred.authTag) {
+            try {
+              password = decryptCredential(cred.encryptedPassword, cred.iv, cred.authTag);
+            } catch {
+              password = cred.encryptedPassword;
+            }
+          } else {
+            password = cred.encryptedPassword;
+          }
+        }
       }
 
       const credentials = {
-        username: cred?.username || undefined,
+        username,
         apiKey,
         password,
       };
@@ -226,7 +242,9 @@ export const smsService = {
         supplierAttemptStatus = "TIMEOUT";
         supplierStatusCode = 504;
         dispatchErrorMessage = err.message || "Upstream connection error";
-        console.error(`Upstream supplier dispatch error (${selectedSupplier.name}):`, err.message);
+        logger.error("SMS", `Upstream supplier dispatch error (${selectedSupplier.name})`, {
+          error: err.message,
+        });
       }
     }
 
@@ -259,6 +277,24 @@ export const smsService = {
           mnc: destResolution.mnc || null,
           operatorName: destResolution.operatorName || null,
           countryIso: destResolution.countryName || null,
+          intelligentRetryEnabled: retryPolicy.enrolled,
+          logicalStatus: retryPolicy.enrolled
+            ? messageStatus === "DELIVERED"
+              ? "DELIVERED"
+              : supplierAttemptStatus === "TIMEOUT"
+              ? "SUBMISSION_UNKNOWN"
+              : supplierAttemptStatus === "FAILED"
+              ? "FAILED_ATTEMPT"
+              : "ENROUTE"
+            : null,
+          currentAttempt: 1,
+          maxAttempts: retryPolicy.enrolled ? retryPolicy.maxAttempts : 1,
+          retryDeadline: retryPolicy.enrolled
+            ? new Date(Date.now() + retryPolicy.messageValiditySeconds * 1000)
+            : null,
+          totalSupplierCost: selectedSupplier ? 0.005 : 0.0,
+          mobileCountryId: (destResolution as any).mobileCountryId || null,
+          mobileNetworkId: (destResolution as any).mobileNetworkId || null,
         },
       });
 
@@ -279,6 +315,21 @@ export const smsService = {
             responsePayload: supplierMessageId ? JSON.stringify({ supplierMessageId, status: supplierStatus }) : undefined,
             statusCode: supplierStatusCode || (messageStatus === "SUBMITTED" ? 200 : 400),
             status: supplierAttemptStatus,
+            submissionStatus:
+              supplierAttemptStatus === "SUCCESS"
+                ? "ACCEPTED"
+                : supplierAttemptStatus === "TIMEOUT"
+                ? "SUBMISSION_UNKNOWN"
+                : "REJECTED",
+            deliveryStatus:
+              messageStatus === "DELIVERED"
+                ? "DELIVERED"
+                : supplierAttemptStatus === "TIMEOUT"
+                ? "SUBMISSION_UNKNOWN"
+                : supplierAttemptStatus === "FAILED"
+                ? "REJECTED"
+                : "ENROUTE",
+            rawProviderStatus: supplierStatus,
             supplierMessageId,
             latencyMs: dispatchLatencyMs || 38,
             cost: selectedSupplier ? 0.005 : 0.0,
@@ -320,7 +371,7 @@ export const smsService = {
           selectedSupplier?.id || null,
           messageStatus === "SUBMITTED" ? "SUBMITTED" : "ACCEPTED"
         )
-        .catch((e) => console.error("Failed to record sender ID usage:", e));
+        .catch((e) => logger.warn("SMS", "Failed to record sender ID usage", { error: e?.message }));
     }
 
     const latencyMs = Date.now() - startTime;
@@ -344,6 +395,41 @@ export const smsService = {
         },
       })
       .catch(() => {});
+
+    if (retryPolicy.enrolled && selectedSupplier) {
+      if (messageStatus === "DELIVERED") {
+        await dlrRetryEngine
+          .ingestSupplierDlr({
+            supplierId: selectedSupplier.id,
+            messageId,
+            supplierMessageId,
+            rawStatus: "DELIVRD",
+            rawPayload: { status: "DELIVRD", source: "INLINE_HTTP_ACCEPTANCE" },
+          })
+          .catch(() => {});
+      } else if (supplierAttemptStatus === "TIMEOUT") {
+        await dlrRetryEngine
+          .ingestSupplierDlr({
+            supplierId: selectedSupplier.id,
+            messageId,
+            rawStatus: "SUBMISSION_UNKNOWN",
+            rawErrorCode: "TIMEOUT",
+            isSubmissionTimeout: true,
+            rawPayload: { error: dispatchErrorMessage },
+          })
+          .catch(() => {});
+      } else if (supplierAttemptStatus === "FAILED") {
+        await dlrRetryEngine
+          .ingestSupplierDlr({
+            supplierId: selectedSupplier.id,
+            messageId,
+            rawStatus: "REJECTED_BY_CARRIER",
+            rawErrorCode: `HTTP_${supplierStatusCode || 502}`,
+            rawPayload: { error: dispatchErrorMessage },
+          })
+          .catch(() => {});
+      }
+    }
 
     return {
       success: true,

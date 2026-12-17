@@ -26,6 +26,8 @@ import {
   senderIdGroupRouter,
   senderIdPolicyRouter,
 } from "../modules/sender-id/sender-id.routes.js";
+import { adminRetryRouter, messageRetryRouter } from "../modules/dlr-retry/dlr-retry.routes.js";
+import referenceRoutes from "../modules/reference/reference.routes.js";
 
 const router = Router();
 
@@ -52,5 +54,8 @@ router.use("/switching", switchingRouter);
 router.use("/sender-ids", senderIdRouter);
 router.use("/sender-id-groups", senderIdGroupRouter);
 router.use("/sender-id-policies", senderIdPolicyRouter);
+router.use("/admin", adminRetryRouter);
+router.use("/messages", messageRetryRouter);
+router.use("/reference", referenceRoutes);
 
 export default router;
