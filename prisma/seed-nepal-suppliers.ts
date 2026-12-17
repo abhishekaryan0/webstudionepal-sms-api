@@ -134,7 +134,7 @@ async function upsertNestSms() {
   });
 
   const testResult = await supplierService.testConnection(supplier.id);
-  const balanceResult = await supplierService.syncBalance(supplier.id);
+  const balanceResult = await supplierService.getBalance(supplier.id);
   console.log("Nest SMS:", { testResult, balanceResult });
 }
 
