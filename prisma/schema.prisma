@@ -139,6 +139,7 @@ model Supplier {
   connectionStatus      SupplierConnectionStatus @default(DISCONNECTED) @map("connection_status")
   defaultCurrency       String                   @default("USD") @map("default_currency")
   tpsLimit              Int                      @default(100) @map("tps_limit")
+  dailyMessageLimitMin  Int?                     @map("daily_message_limit_min")
   dailyMessageLimit     Int?                     @map("daily_message_limit")
   timeoutMs             Int                      @default(3500) @map("timeout_ms")
   retryCount            Int                      @default(3) @map("retry_count")

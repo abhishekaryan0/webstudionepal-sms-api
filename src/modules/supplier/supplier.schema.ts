@@ -22,6 +22,7 @@ export const createSupplierSchema = z.object({
   currency: z.string().trim().min(3).max(5).default("USD"),
   balance: z.coerce.number().min(0).default(0),
   tpsLimit: z.coerce.number().int().min(1).max(5000).default(100),
+  dailyMessageLimitMin: z.coerce.number().int().min(0).nullable().optional(),
   dailyMessageLimit: z.coerce.number().int().min(0).nullable().optional(),
   timeoutMs: z.coerce.number().int().min(500).max(60000).default(3500),
   retryCount: z.coerce.number().int().min(0).max(10).default(3),

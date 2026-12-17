@@ -4,7 +4,7 @@ import { ApiError } from "../../utils/api-error.js";
 import { decryptCredential } from "../../utils/crypto.js";
 import { logger } from "../../utils/logger.js";
 import { getSupplierAdapter, isBulkSmsBdSupplier } from "../supplier/adapters/adapter.factory.js";
-import { getTodaySupplierAttemptCounts } from "../supplier/supplier.service.js";
+import { getTodaySupplierAttemptCounts, resolveDailySupplierCap } from "../supplier/supplier.service.js";
 import { senderSelectionEngine } from "../sender-id/sender-id-selection.engine.js";
 import { senderIdService } from "../sender-id/sender-id.service.js";
 import { destinationResolverService } from "../switching/destination-resolver.service.js";
@@ -142,9 +142,10 @@ export const smsService = {
       .filter((s) => s.dailyMessageLimit && s.dailyMessageLimit > 0)
       .map((s) => s.id);
     const todayAttemptCounts = await getTodaySupplierAttemptCounts(limitedSupplierIds);
-    const eligibleSuppliers = suppliers.filter(
-      (s) => !s.dailyMessageLimit || s.dailyMessageLimit <= 0 || (todayAttemptCounts.get(s.id) || 0) < s.dailyMessageLimit
-    );
+    const eligibleSuppliers = suppliers.filter((s) => {
+      const cap = resolveDailySupplierCap(s.id, s.dailyMessageLimitMin, s.dailyMessageLimit);
+      return cap === null || (todayAttemptCounts.get(s.id) || 0) < cap;
+    });
 
     if (suppliers.length > 0 && eligibleSuppliers.length === 0) {
       throw ApiError.tooManyRequests("Daily SMS limit reached for all active suppliers");

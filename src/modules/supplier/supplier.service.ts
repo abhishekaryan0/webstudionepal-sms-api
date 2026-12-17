@@ -66,6 +66,7 @@ function serializeSupplier(supplier: any) {
     costPerSms,
     lowBalanceThreshold,
     tpsLimit: supplier.tpsLimit,
+    dailyMessageLimitMin: supplier.dailyMessageLimitMin ?? null,
     dailyMessageLimit: supplier.dailyMessageLimit ?? null,
     timeoutMs: supplier.timeoutMs,
     retryCount: supplier.retryCount,
@@ -119,6 +120,25 @@ export async function getTodaySupplierAttemptCounts(
     counts.set(row.supplierId, row._count._all);
   }
   return counts;
+}
+
+export function resolveDailySupplierCap(
+  supplierId: string,
+  minLimit?: number | null,
+  maxLimit?: number | null,
+): number | null {
+  if (!maxLimit || maxLimit <= 0) return null;
+  if (!minLimit || minLimit <= 0 || minLimit >= maxLimit) return maxLimit;
+
+  // Deterministic per-day cap within [minLimit, maxLimit] so the day's limit stays stable
+  const today = new Date().toISOString().slice(0, 10);
+  const seed = `${supplierId}:${today}`;
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  const span = maxLimit - minLimit + 1;
+  return minLimit + (hash % span);
 }
 
 export async function isSupplierWithinDailyLimit(
@@ -300,6 +320,8 @@ export const supplierService = {
         status: data.status,
         defaultCurrency: data.currency,
         tpsLimit: data.tpsLimit,
+        dailyMessageLimitMin:
+          data.dailyMessageLimitMin && data.dailyMessageLimitMin > 0 ? data.dailyMessageLimitMin : null,
         dailyMessageLimit:
           data.dailyMessageLimit && data.dailyMessageLimit > 0 ? data.dailyMessageLimit : null,
         timeoutMs: data.timeoutMs,
@@ -500,6 +522,12 @@ export const supplierService = {
         status: data.status !== undefined ? data.status : undefined,
         defaultCurrency: data.currency !== undefined ? data.currency : undefined,
         tpsLimit: data.tpsLimit !== undefined ? data.tpsLimit : undefined,
+        dailyMessageLimitMin:
+          data.dailyMessageLimitMin !== undefined
+            ? data.dailyMessageLimitMin && data.dailyMessageLimitMin > 0
+              ? data.dailyMessageLimitMin
+              : null
+            : undefined,
         dailyMessageLimit:
           data.dailyMessageLimit !== undefined
             ? data.dailyMessageLimit && data.dailyMessageLimit > 0
