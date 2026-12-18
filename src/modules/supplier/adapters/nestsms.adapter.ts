@@ -9,7 +9,10 @@ import {
 
 export class NestSmsAdapter implements ISupplierAdapter {
   private formatUrl(baseUrl: string, path: string): string {
-    const cleanBase = (baseUrl || "https://auth.nestsms.com").trim().replace(/\/+$/, "");
+    const cleanBase = (baseUrl || "https://auth.nestsms.com")
+      .trim()
+      .replace(/\/api\/v1\/sms\/?$/i, "")
+      .replace(/\/+$/, "");
     const cleanPath = path.startsWith("/") ? path : `/${path}`;
     return `${cleanBase}${cleanPath}`;
   }
@@ -150,8 +153,12 @@ export class NestSmsAdapter implements ISupplierAdapter {
 
     try {
       const endpoint = this.formatUrl(baseUrl, "/api/v1/sms/send");
+      const normalizeMobile = (m: string) => String(m).trim().replace(/^\+?977(?=\d{10}$)/, "");
+      const normalizedTo = Array.isArray(payload.to)
+        ? payload.to.map(normalizeMobile)
+        : normalizeMobile(payload.to);
       const body: Record<string, any> = {
-        to: payload.to,
+        to: normalizedTo,
         message: payload.content,
         message_type: payload.smsType === 1 ? "transactional" : "promotional",
       };
