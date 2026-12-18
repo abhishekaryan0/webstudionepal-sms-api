@@ -163,6 +163,16 @@ export class SmppSessionManager {
     return false; // Throttled
   }
 
+  getActiveDlrCustomerIds(): string[] {
+    const ids = new Set<string>();
+    for (const s of this.sessions.values()) {
+      if ((s.bindType === "RECEIVER" || s.bindType === "TRANSCEIVER") && !s.session.closed) {
+        ids.add(s.customerId);
+      }
+    }
+    return Array.from(ids);
+  }
+
   /**
    * Find an active session suitable for delivering DLR (RECEIVER or TRANSCEIVER)
    */
