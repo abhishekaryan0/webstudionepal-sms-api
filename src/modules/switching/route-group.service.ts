@@ -1,6 +1,45 @@
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/api-error.js";
 
+// In-memory smooth weighted round-robin state per route group (keyed by groupId -> supplierId -> currentWeight)
+const weightedRoundRobinState = new Map<string, Map<string, number>>();
+
+function pickSmoothWeightedMember<T extends { supplierId: string; trafficWeight: number; priorityOrder: number }>(
+  groupId: string,
+  members: T[],
+): T | undefined {
+  if (members.length === 0) return undefined;
+  if (members.length === 1) return members[0];
+
+  let groupWeights = weightedRoundRobinState.get(groupId);
+  if (!groupWeights) {
+    groupWeights = new Map<string, number>();
+    weightedRoundRobinState.set(groupId, groupWeights);
+  }
+
+  let totalWeight = 0;
+  let bestMember: T = members[0]!;
+  let bestWeight = -Infinity;
+
+  for (const m of members) {
+    const effectiveWeight = Math.max(1, Number(m.trafficWeight) || 1);
+    totalWeight += effectiveWeight;
+    const nextCurrent = (groupWeights.get(m.supplierId) || 0) + effectiveWeight;
+    groupWeights.set(m.supplierId, nextCurrent);
+
+    if (
+      nextCurrent > bestWeight ||
+      (nextCurrent === bestWeight && m.priorityOrder < bestMember.priorityOrder)
+    ) {
+      bestWeight = nextCurrent;
+      bestMember = m;
+    }
+  }
+
+  groupWeights.set(bestMember.supplierId, (groupWeights.get(bestMember.supplierId) || 0) - totalWeight);
+  return bestMember;
+}
+
 export const routeGroupService = {
   async list(filters?: { country?: string; status?: string }) {
     const where: any = {};
@@ -272,13 +311,36 @@ export const routeGroupService = {
       };
     }
 
-    // Sort by priority order, then cost
-    const sorted = [...activeMembers].sort((a, b) => {
-      if (a.priorityOrder !== b.priorityOrder) return a.priorityOrder - b.priorityOrder;
-      return Number(a.supplierCostReference) - Number(b.supplierCostReference);
-    });
+    let sorted = [...activeMembers];
+    let primary = sorted[0];
 
-    const primary = sorted[0];
+    if (group.strategy === "WEIGHTED_DISTRIBUTION") {
+      // Smooth weighted round-robin across active, enabled carriers
+      const picked = pickSmoothWeightedMember(group.id, activeMembers);
+      if (picked) {
+        primary = picked;
+        sorted = [
+          picked,
+          ...activeMembers
+            .filter((m) => m.id !== picked.id)
+            .sort((a, b) => a.priorityOrder - b.priorityOrder || Number(a.supplierCostReference) - Number(b.supplierCostReference)),
+        ];
+      }
+    } else if (group.strategy === "LOWEST_COST") {
+      sorted.sort((a, b) => Number(a.supplierCostReference) - Number(b.supplierCostReference) || a.priorityOrder - b.priorityOrder);
+      primary = sorted[0];
+    } else if (group.strategy === "QUALITY_SCORING") {
+      const healthRank = (h: string) => (h === "HEALTHY" ? 0 : h === "DEGRADED" ? 1 : 2);
+      sorted.sort((a, b) => healthRank(a.healthStatus) - healthRank(b.healthStatus) || a.priorityOrder - b.priorityOrder);
+      primary = sorted[0];
+    } else {
+      // PRIORITY_FAILOVER / MANUAL_PRIORITY
+      sorted.sort((a, b) => {
+        if (a.priorityOrder !== b.priorityOrder) return a.priorityOrder - b.priorityOrder;
+        return Number(a.supplierCostReference) - Number(b.supplierCostReference);
+      });
+      primary = sorted[0];
+    }
 
     const tierList = sorted.map((m) => ({
       supplierId: m.supplier.id,
