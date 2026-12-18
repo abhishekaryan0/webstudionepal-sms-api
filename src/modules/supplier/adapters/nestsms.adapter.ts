@@ -137,6 +137,62 @@ export class NestSmsAdapter implements ISupplierAdapter {
     }
   }
 
+  private cachedOtpTemplate: { id: string; variables: string[]; fetchedAt: number } | null = null;
+
+  private async getVerifiedOtpTemplate(
+    baseUrl: string,
+    apiKey: string,
+  ): Promise<{ id: string; variables: string[] } | null> {
+    if (this.cachedOtpTemplate && Date.now() - this.cachedOtpTemplate.fetchedAt < 5 * 60 * 1000) {
+      return { id: this.cachedOtpTemplate.id, variables: this.cachedOtpTemplate.variables };
+    }
+    try {
+      const endpoint = this.formatUrl(baseUrl, "/api/v1/sms/templates?message_type=otp&is_verified=true&is_active=true");
+      const res = await fetch(endpoint, {
+        method: "GET",
+        headers: { "X-API-Key": apiKey, Accept: "application/json" },
+      });
+      const data: any = await res.json().catch(() => ({}));
+      const list: any[] = data?.data?.templates || data?.templates || [];
+      const tpl = list.find((t) => t?.is_active && t?.is_verified && t?.id);
+      if (tpl) {
+        const variables = Array.isArray(tpl.variables) ? tpl.variables.map(String) : ["otp"];
+        this.cachedOtpTemplate = { id: String(tpl.id), variables, fetchedAt: Date.now() };
+        return { id: String(tpl.id), variables };
+      }
+    } catch {
+      // ignore template lookup failure
+    }
+    return null;
+  }
+
+  private buildOtpTemplateVariables(
+    templateVars: string[],
+    content: string,
+    senderId?: string,
+  ): Record<string, string> {
+    const otpMatch = content.match(/\b(\d{4,8})\b/);
+    const otp = otpMatch?.[1] ?? content.trim().slice(0, 12);
+    const expiryMatch = content.match(/(\d+)\s*(?:min|minute|minutes)/i);
+    const expiry = expiryMatch?.[1] ?? "5";
+    const company = senderId && senderId !== "WEBSTUDIOSMS" ? senderId : "WebStudio";
+
+    const vars: Record<string, string> = {};
+    for (const key of templateVars) {
+      const lower = key.toLowerCase();
+      if (lower.includes("otp") || lower.includes("code") || lower.includes("pin") || lower.includes("token")) {
+        vars[key] = otp;
+      } else if (lower.includes("expir") || lower.includes("valid") || lower.includes("min") || lower.includes("time")) {
+        vars[key] = expiry;
+      } else if (lower.includes("company") || lower.includes("app") || lower.includes("brand") || lower.includes("name")) {
+        vars[key] = company;
+      } else {
+        vars[key] = otp;
+      }
+    }
+    return vars;
+  }
+
   async sendSms(
     baseUrl: string,
     credentials: { username?: string; password?: string; apiKey?: string },
@@ -186,6 +242,53 @@ export class NestSmsAdapter implements ISupplierAdapter {
           supplierMessageId: batchId,
           rawResponse: data,
         };
+      }
+
+      // If Nest SMS rejects raw OTP-like text, automatically retry using the account's verified OTP template
+      if (
+        response.status === 400 &&
+        (data?.code === "OTP_CONTENT_REQUIRES_TEMPLATE" ||
+          data?.code === "OTP_REQUIRES_TEMPLATE" ||
+          String(data?.error || "").toLowerCase().includes("otp"))
+      ) {
+        const tpl = await this.getVerifiedOtpTemplate(baseUrl, apiKey);
+        if (tpl) {
+          // Respect Nest SMS 1 req/sec rate limit before retrying send
+          await new Promise((r) => setTimeout(r, 1100));
+          const otpBody: Record<string, any> = {
+            to: normalizedTo,
+            template_id: tpl.id,
+            message_type: "otp",
+            variables: this.buildOtpTemplateVariables(tpl.variables, payload.content, payload.senderId),
+          };
+          if (payload.senderId && payload.senderId !== "WEBSTUDIOSMS") {
+            otpBody.sender_id = payload.senderId;
+          }
+          const retryRes = await fetch(endpoint, {
+            method: "POST",
+            headers: {
+              "X-API-Key": apiKey,
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+            body: JSON.stringify(otpBody),
+          });
+          const retryData: any = await retryRes.json().catch(() => ({}));
+          if (retryRes.ok && retryData?.success) {
+            return {
+              success: true,
+              statusCode: retryRes.status,
+              supplierMessageId: retryData?.data?.batch_id || retryData?.data?.message_id,
+              rawResponse: retryData,
+            };
+          }
+          return {
+            success: false,
+            statusCode: retryRes.status,
+            rawResponse: retryData,
+            errorMessage: retryData?.error || retryData?.message || `Nest SMS returned HTTP ${retryRes.status}`,
+          };
+        }
       }
 
       return {
