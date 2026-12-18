@@ -175,7 +175,7 @@ export class NestSmsAdapter implements ISupplierAdapter {
     const otp = otpMatch?.[1] ?? content.trim().slice(0, 12);
     const expiryMatch = content.match(/(\d+)\s*(?:min|minute|minutes)/i);
     const expiry = expiryMatch?.[1] ?? "5";
-    const company = senderId && senderId !== "WEBSTUDIOSMS" ? senderId : "WebStudio";
+    const company = senderId && senderId !== "WEBSTUDIOSMS" ? senderId : "SSHOP";
 
     const vars: Record<string, string> = {};
     for (const key of templateVars) {
