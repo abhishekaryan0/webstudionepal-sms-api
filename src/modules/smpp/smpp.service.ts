@@ -1479,11 +1479,14 @@ export const smppService = {
               }
             }
           } else {
+            const failedStatusLabel = dispatchRes?.errorMessage
+              ? `REJECTED (${dispatchRes.errorMessage.slice(0, 100)})`
+              : "REJECTED_BY_CARRIER";
             const failedMsg = await prisma.customerMessage.update({
               where: { messageId },
               data: {
                 status: "FAILED",
-                supplierStatus: "REJECTED_BY_CARRIER",
+                supplierStatus: failedStatusLabel,
               },
             });
             await prisma.supplierAttempt.create({

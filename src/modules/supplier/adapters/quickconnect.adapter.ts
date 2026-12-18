@@ -9,6 +9,16 @@ import {
 const QUICKCONNECT_AUTH_URL = "https://app.quickconnect.biz/api/api/v1/login";
 
 export class QuickConnectAdapter implements ISupplierAdapter {
+  private normalizeApiToken(rawToken?: string): string {
+    const token = (rawToken || "").trim();
+    if (!token) return "";
+    // Fix bcrypt-style tokens where leading '$' signs were stripped (e.g. "2y10$..." -> "$2y$10$...")
+    if (/^2y\d{2}\$/.test(token)) {
+      return `$2y$${token.slice(2)}`;
+    }
+    return token;
+  }
+
   private formatMessagingUrl(baseUrl: string, path: string): string {
     const cleanBase = (baseUrl || "https://api.quickconnect.biz").trim().replace(/\/+$/, "");
     const cleanPath = path.startsWith("/") ? path : `/${path}`;
@@ -58,7 +68,7 @@ export class QuickConnectAdapter implements ISupplierAdapter {
     credentials: { username?: string; password?: string; apiKey?: string },
   ): Promise<ConnectionTestResult> {
     const startTime = Date.now();
-    const apiToken = credentials.apiKey || "";
+    const apiToken = this.normalizeApiToken(credentials.apiKey);
 
     if (!apiToken) {
       return {
@@ -159,7 +169,7 @@ export class QuickConnectAdapter implements ISupplierAdapter {
     credentials: { username?: string; password?: string; apiKey?: string },
     payload: SendSmsPayload,
   ): Promise<SendSmsResult> {
-    const apiToken = credentials.apiKey || "";
+    const apiToken = this.normalizeApiToken(credentials.apiKey);
     if (!apiToken) {
       return {
         success: false,
@@ -211,7 +221,10 @@ export class QuickConnectAdapter implements ISupplierAdapter {
       return {
         success: response.ok,
         statusCode: response.status,
-        supplierMessageId: data?.id || data?.message_id || data?.data?.id,
+        supplierMessageId:
+          (typeof data?.data === "string" ? data.data : data?.data?.id) ||
+          data?.id ||
+          data?.message_id,
         rawResponse: data,
         errorMessage: response.ok ? undefined : data?.message || data?.error || `QuickConnect HTTP ${response.status}`,
       };
