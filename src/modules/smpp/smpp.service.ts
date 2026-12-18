@@ -1367,31 +1367,40 @@ export const smppService = {
       const supplierMetadata = selectedSupplier.metadata;
       const supplierId = selectedSupplier.id;
       const supplierName = selectedSupplier.name;
-      const cred = selectedSupplier.credentials[0];
+      let username: string | undefined = undefined;
       let apiKey: string | undefined = undefined;
-      if (cred?.encryptedApiKey && cred.iv && cred.authTag) {
-        try {
-          apiKey = decryptCredential(cred.encryptedApiKey, cred.iv, cred.authTag);
-        } catch {
-          apiKey = cred.encryptedApiKey;
-        }
-      } else if (cred?.encryptedApiKey) {
-        apiKey = cred.encryptedApiKey;
-      }
-
       let password: string | undefined = undefined;
-      if (cred?.encryptedPassword && cred.iv && cred.authTag) {
-        try {
-          password = decryptCredential(cred.encryptedPassword, cred.iv, cred.authTag);
-        } catch {
-          password = cred.encryptedPassword;
+
+      for (const cred of selectedSupplier.credentials || []) {
+        if (!username && cred.username) {
+          username = cred.username;
         }
-      } else if (cred?.encryptedPassword) {
-        password = cred.encryptedPassword;
+        if (!apiKey && cred.encryptedApiKey) {
+          if (cred.iv && cred.authTag) {
+            try {
+              apiKey = decryptCredential(cred.encryptedApiKey, cred.iv, cred.authTag);
+            } catch {
+              apiKey = cred.encryptedApiKey;
+            }
+          } else {
+            apiKey = cred.encryptedApiKey;
+          }
+        }
+        if (!password && cred.encryptedPassword) {
+          if (cred.iv && cred.authTag) {
+            try {
+              password = decryptCredential(cred.encryptedPassword, cred.iv, cred.authTag);
+            } catch {
+              password = cred.encryptedPassword;
+            }
+          } else {
+            password = cred.encryptedPassword;
+          }
+        }
       }
 
       const credentials = {
-        username: cred?.username || undefined,
+        username,
         apiKey,
         password,
       };
@@ -1470,11 +1479,27 @@ export const smppService = {
               }
             }
           } else {
-            await prisma.customerMessage.update({
+            const failedMsg = await prisma.customerMessage.update({
               where: { messageId },
               data: {
                 status: "FAILED",
                 supplierStatus: "REJECTED_BY_CARRIER",
+              },
+            });
+            await prisma.supplierAttempt.create({
+              data: {
+                messageId: failedMsg.id,
+                supplierId: supplierId,
+                routeId: routeSim.selectedRule?.id || null,
+                routeGroupId: routeSim.selectedRouteGroup?.id || null,
+                attemptNumber: 1,
+                requestPayload: JSON.stringify({ to: cleanTo, sender: supplierFacingSender, segments: smsCount }),
+                responsePayload: JSON.stringify(dispatchRes?.rawResponse || { error: dispatchRes?.errorMessage || "Rejected by carrier" }),
+                statusCode: dispatchRes?.statusCode || 502,
+                status: "FAILED",
+                errorMessage: dispatchRes?.errorMessage || "Rejected by carrier",
+                latencyMs: dispatchLatencyMs,
+                cost: 0,
               },
             });
             if (retryPolicy.enrolled) {

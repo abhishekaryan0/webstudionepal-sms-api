@@ -191,7 +191,7 @@ export class QuickConnectAdapter implements ISupplierAdapter {
       const body = {
         message: payload.content,
         recipients: numbers.map((mobile) => ({
-          mobile: String(mobile).trim(),
+          mobile: String(mobile).trim().replace(/^\+?977(?=\d{10}$)/, ""),
           postData: {},
         })),
       };
