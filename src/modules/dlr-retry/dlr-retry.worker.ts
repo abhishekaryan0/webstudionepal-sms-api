@@ -1,8 +1,10 @@
 import { dlrRetryEngine } from "./dlr-retry.engine.js";
+import { pollSubmittedMessagesDlr } from "./dlr-poller.service.js";
 import { logger } from "../../utils/logger.js";
 
 let timer: NodeJS.Timeout | null = null;
 let isTickRunning = false;
+let tickCount = 0;
 
 export function startDlrRetryWorker(intervalMs = 5000) {
   if (timer) return;
@@ -10,9 +12,13 @@ export function startDlrRetryWorker(intervalMs = 5000) {
   const runTick = async () => {
     if (isTickRunning) return;
     isTickRunning = true;
+    tickCount += 1;
     try {
       await dlrRetryEngine.processPendingRetryJobs("revox-retry-worker", 10);
       await dlrRetryEngine.processNotificationOutbox(20);
+      if (tickCount % 3 === 1) {
+        await pollSubmittedMessagesDlr();
+      }
     } catch (err: any) {
       logger.error("DlrRetryWorker", "Tick error", { error: err?.message || String(err) });
     } finally {
