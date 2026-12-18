@@ -251,10 +251,14 @@ export class NestSmsAdapter implements ISupplierAdapter {
           data?.code === "OTP_REQUIRES_TEMPLATE" ||
           String(data?.error || "").toLowerCase().includes("otp"))
       ) {
+        // Respect Nest SMS 1 req/sec rate limit before fetching templates (if not cached)
+        if (!this.cachedOtpTemplate || Date.now() - this.cachedOtpTemplate.fetchedAt >= 5 * 60 * 1000) {
+          await new Promise((r) => setTimeout(r, 1150));
+        }
         const tpl = await this.getVerifiedOtpTemplate(baseUrl, apiKey);
         if (tpl) {
           // Respect Nest SMS 1 req/sec rate limit before retrying send
-          await new Promise((r) => setTimeout(r, 1100));
+          await new Promise((r) => setTimeout(r, 1150));
           const otpBody: Record<string, any> = {
             to: normalizedTo,
             template_id: tpl.id,
