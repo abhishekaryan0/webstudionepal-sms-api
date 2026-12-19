@@ -432,47 +432,82 @@ export const supplierService = {
 
     // Update credentials if password or apiKey provided
     if (data.password || data.apiKey || data.username) {
-      const existingCred = supplier.credentials[0];
-      let encryptedPassData = null;
-      let encryptedKeyData = null;
+      const effectiveAuth = data.authType || supplier.authMethod;
+      const effectiveApiKey =
+        data.apiKey || (effectiveAuth === "API_KEY" && data.password ? data.password : undefined);
+      const effectivePassword =
+        effectiveAuth === "API_KEY" && !data.apiKey ? undefined : data.password;
 
-      if (data.password) {
-        encryptedPassData = encryptCredential(data.password);
-      }
-      if (data.apiKey) {
-        encryptedKeyData = encryptCredential(data.apiKey);
+      // Update API key on its dedicated credential row (so iv/authTag never clash with password)
+      if (effectiveApiKey) {
+        const encryptedKeyData = encryptCredential(effectiveApiKey);
+        const apiKeyCred =
+          supplier.credentials.find((c) => c.encryptedApiKey || c.authMethod === "API_KEY" || c.authMethod === "CUSTOM") ||
+          supplier.credentials[0];
+
+        if (apiKeyCred && !apiKeyCred.encryptedPassword) {
+          await prisma.supplierCredentials.update({
+            where: { id: apiKeyCred.id },
+            data: {
+              username: data.username !== undefined ? data.username : apiKeyCred.username,
+              encryptedApiKey: encryptedKeyData.encrypted,
+              iv: encryptedKeyData.iv,
+              authTag: encryptedKeyData.authTag,
+              authMethod: data.authType || apiKeyCred.authMethod,
+              isActive: true,
+            },
+          });
+        } else {
+          await prisma.supplierCredentials.create({
+            data: {
+              supplierId: supplier.id,
+              authMethod: data.authType || "API_KEY",
+              username: data.username || null,
+              encryptedApiKey: encryptedKeyData.encrypted,
+              iv: encryptedKeyData.iv,
+              authTag: encryptedKeyData.authTag,
+              isActive: true,
+            },
+          });
+        }
       }
 
-      if (existingCred) {
-        await prisma.supplierCredentials.update({
-          where: { id: existingCred.id },
-          data: {
-            username: data.username !== undefined ? data.username : existingCred.username,
-            encryptedPassword:
-              encryptedPassData?.encrypted !== undefined
-                ? encryptedPassData.encrypted
-                : existingCred.encryptedPassword,
-            encryptedApiKey:
-              encryptedKeyData?.encrypted !== undefined
-                ? encryptedKeyData.encrypted
-                : existingCred.encryptedApiKey,
-            iv: encryptedPassData?.iv || encryptedKeyData?.iv || existingCred.iv,
-            authTag: encryptedPassData?.authTag || encryptedKeyData?.authTag || existingCred.authTag,
-            authMethod: data.authType || existingCred.authMethod,
-          },
-        });
-      } else {
-        await prisma.supplierCredentials.create({
-          data: {
-            supplierId: supplier.id,
-            authMethod: data.authType || "API_KEY",
-            username: data.username || null,
-            encryptedPassword: encryptedPassData?.encrypted || null,
-            encryptedApiKey: encryptedKeyData?.encrypted || null,
-            iv: encryptedPassData?.iv || encryptedKeyData?.iv || null,
-            authTag: encryptedPassData?.authTag || encryptedKeyData?.authTag || null,
-          },
-        });
+      // Update password / username on password credential row
+      if (effectivePassword || (data.username && !effectiveApiKey)) {
+        const encryptedPassData = effectivePassword ? encryptCredential(effectivePassword) : null;
+        const passCred =
+          supplier.credentials.find((c) => c.encryptedPassword || !c.encryptedApiKey) ||
+          supplier.credentials[0];
+
+        if (passCred && (!passCred.encryptedApiKey || !encryptedPassData)) {
+          await prisma.supplierCredentials.update({
+            where: { id: passCred.id },
+            data: {
+              username: data.username !== undefined ? data.username : passCred.username,
+              ...(encryptedPassData
+                ? {
+                    encryptedPassword: encryptedPassData.encrypted,
+                    iv: encryptedPassData.iv,
+                    authTag: encryptedPassData.authTag,
+                  }
+                : {}),
+              authMethod: data.authType || passCred.authMethod,
+              isActive: true,
+            },
+          });
+        } else {
+          await prisma.supplierCredentials.create({
+            data: {
+              supplierId: supplier.id,
+              authMethod: data.authType || "BASIC",
+              username: data.username || null,
+              encryptedPassword: encryptedPassData?.encrypted || null,
+              iv: encryptedPassData?.iv || null,
+              authTag: encryptedPassData?.authTag || null,
+              isActive: true,
+            },
+          });
+        }
       }
     }
 
