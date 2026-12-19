@@ -244,6 +244,32 @@ export class NestSmsAdapter implements ISupplierAdapter {
         };
       }
 
+      // If Nest SMS rejects an unapproved sender_id, retry once without sender_id so it uses the account default
+      const rawErrText = `${data?.error || ""} ${data?.message || ""} ${data?.code || ""}`.toLowerCase();
+      if (body.sender_id && rawErrText.includes("sender")) {
+        await new Promise((r) => setTimeout(r, 1150));
+        const fallbackBody = { ...body };
+        delete fallbackBody.sender_id;
+        const senderRetryRes = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "X-API-Key": apiKey,
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          },
+          body: JSON.stringify(fallbackBody),
+        });
+        const senderRetryData: any = await senderRetryRes.json().catch(() => ({}));
+        if (senderRetryRes.ok && senderRetryData?.success) {
+          return {
+            success: true,
+            statusCode: senderRetryRes.status,
+            supplierMessageId: senderRetryData?.data?.batch_id || senderRetryData?.data?.message_id,
+            rawResponse: senderRetryData,
+          };
+        }
+      }
+
       // If Nest SMS rejects raw OTP-like text, automatically retry using the account's verified OTP template
       if (
         response.status === 400 &&

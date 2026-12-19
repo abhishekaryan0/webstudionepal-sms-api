@@ -65,7 +65,7 @@ export const monitoringService = {
       try {
         payloadString = JSON.stringify({
           to: m.recipient,
-          sender: m.selectedSenderId || m.senderId,
+          sender: m.senderId || m.selectedSenderId,
           text: m.content,
           parts: m.smsCount || 1,
         });

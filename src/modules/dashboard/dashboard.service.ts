@@ -239,7 +239,7 @@ export const dashboardService = {
         customerName: msg.customer?.companyName || msg.customer?.displayName || "Wholesale Client",
         sourceIp: "127.0.0.1",
         connectionType: "HTTP" as const,
-        senderId: msg.selectedSenderId || msg.senderId,
+        senderId: msg.senderId || msg.selectedSenderId,
         destinationNumber: msg.recipient,
         country: msg.recipient.startsWith("977") ? "Nepal" : msg.recipient.startsWith("880") ? "Bangladesh" : "International",
         operator: getOperatorName(msg.recipient),

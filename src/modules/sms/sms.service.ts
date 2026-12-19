@@ -248,8 +248,9 @@ export const smsService = {
           supplierStatusCode = 200;
         } else {
           supplierAttemptStatus = "FAILED";
-          supplierStatusCode = 502;
+          supplierStatusCode = dispatchRes.statusCode || 502;
           dispatchErrorMessage = dispatchRes.errorMessage || "Carrier rejected submission";
+          supplierStatus = `REJECTED (${dispatchErrorMessage.slice(0, 100)})`;
         }
       } catch (err: any) {
         dispatchLatencyMs = Date.now() - dispatchStart;
