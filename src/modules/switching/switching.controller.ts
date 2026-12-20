@@ -11,13 +11,14 @@ export const switchingController = {
   // 1. ROUTING RULES
   async getRules(req: Request, res: Response, next: NextFunction) {
     try {
-      const search = req.query.search ? String(req.query.search) : undefined;
-      const status = req.query.status ? String(req.query.status) : undefined;
-      const policyType = req.query.policyType ? String(req.query.policyType) : undefined;
-      const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 100;
-
-      const data = await routingEngineService.list({ search, status, policyType, limit });
-      res.json({ success: true, message: "Routing rules loaded", data });
+      const result = await routingEngineService.list(req.query as Record<string, unknown>);
+      res.json({
+        success: true,
+        message: "Routing rules loaded",
+        data: result.items,
+        pagination: result.pagination,
+        filters: result.filters,
+      });
     } catch (err) {
       next(err);
     }
@@ -272,9 +273,13 @@ export const switchingController = {
 
   async getFailoverEvents(req: Request, res: Response, next: NextFunction) {
     try {
-      const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 50;
-      const data = await failoverService.getFailoverEvents(limit);
-      res.json({ success: true, message: "Failover events loaded", data });
+      const result = await failoverService.getFailoverEvents(req.query as Record<string, unknown>);
+      res.json({
+        success: true,
+        message: "Failover events loaded",
+        data: result.items,
+        pagination: result.pagination,
+      });
     } catch (err) {
       next(err);
     }

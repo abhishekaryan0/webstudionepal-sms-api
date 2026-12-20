@@ -3,6 +3,9 @@ import { prisma } from "../../lib/prisma.js";
 import type { Prisma } from "../../generated/prisma/client.js";
 import { ApiError } from "../../utils/api-error.js";
 import type { CreateUserInput, ListUsersQuery, UpdateUserInput } from "./user.schema.js";
+import { parseListQuery } from "../../common/pagination/pagination.validation.js";
+import { buildOrderBy, buildPaginationMeta } from "../../common/pagination/pagination.util.js";
+import { buildTextSearchOr } from "../../common/search/search.util.js";
 
 export const userService = {
   async list({ page, limit, search }: ListUsersQuery) {
@@ -113,24 +116,50 @@ export const userService = {
     await prisma.user.delete({ where: { id } });
   },
 
-  async listSessions() {
-    const sessions = await prisma.session.findMany({
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            role: true,
-            status: true,
-          },
-        },
-      },
-      orderBy: { createdAt: "desc" },
+  async listSessions(rawQuery: Record<string, unknown> = {}) {
+    const parsed = parseListQuery(rawQuery, {
+      defaultLimit: 25,
+      defaultSortBy: "createdAt",
+      defaultSortOrder: "desc",
+      allowedSortFields: ["createdAt", "expiresAt", "ipAddress"],
     });
 
+    const where: any = {};
+    const searchOr = buildTextSearchOr(parsed.search, ["ipAddress", "userAgent", "user.name", "user.email"]);
+    if (searchOr) where.OR = searchOr;
+
     const now = new Date();
-    return sessions.map((s) => ({
+    if (parsed.status === "ACTIVE") {
+      where.revokedAt = null;
+      where.expiresAt = { gt: now };
+    } else if (parsed.status === "EXPIRED") {
+      where.expiresAt = { lte: now };
+    } else if (parsed.status === "REVOKED") {
+      where.revokedAt = { not: null };
+    }
+
+    const [sessions, totalRecords] = await Promise.all([
+      prisma.session.findMany({
+        where,
+        skip: parsed.skip,
+        take: parsed.take,
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              role: true,
+              status: true,
+            },
+          },
+        },
+        orderBy: buildOrderBy(parsed.sortBy, parsed.sortOrder),
+      }),
+      prisma.session.count({ where }),
+    ]);
+
+    const items = sessions.map((s) => ({
       id: s.id,
       userId: s.userId,
       user: s.user,
@@ -143,6 +172,11 @@ export const userService = {
       isExpired: now > new Date(s.expiresAt),
       isActive: !s.revokedAt && now <= new Date(s.expiresAt),
     }));
+
+    return {
+      items,
+      pagination: buildPaginationMeta(parsed.page, parsed.limit, totalRecords),
+    };
   },
 
   async revokeSession(sessionId: string) {

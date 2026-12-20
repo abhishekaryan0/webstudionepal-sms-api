@@ -1,5 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/api-error.js";
+import { buildOrderBy, buildPaginationMeta } from "../../common/pagination/pagination.util.js";
 import {
   CreateManualInvoiceInput,
   GenerateTrafficInvoiceInput,
@@ -110,9 +111,14 @@ export const invoiceService = {
   /**
    * List Invoices with pagination, filters, and customer details
    */
-  async listInvoices(query: ListInvoicesQueryParams) {
-    const { page, limit, search, status, customerId, startDate, endDate } = query;
+  async listInvoices(query: ListInvoicesQueryParams & { sortBy?: string; sortOrder?: string }) {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 25));
+    const { search, status, customerId, startDate, endDate } = query;
     const skip = (page - 1) * limit;
+    const allowedSorts = ["issueDate", "dueDate", "totalAmount", "balanceDue", "status", "createdAt"];
+    const sortBy = query.sortBy && allowedSorts.includes(query.sortBy) ? query.sortBy : "issueDate";
+    const sortOrder = query.sortOrder === "asc" ? "asc" : "desc";
 
     const where: any = {
       deletedAt: null,
@@ -150,7 +156,7 @@ export const invoiceService = {
         where,
         skip,
         take: limit,
-        orderBy: { issueDate: "desc" },
+        orderBy: buildOrderBy(sortBy, sortOrder),
         include: {
           customer: {
             select: {
@@ -186,9 +192,8 @@ export const invoiceService = {
     return {
       items: updatedItems,
       pagination: {
+        ...buildPaginationMeta(page, limit, total),
         total,
-        page,
-        limit,
         pages: Math.ceil(total / limit) || 1,
       },
     };

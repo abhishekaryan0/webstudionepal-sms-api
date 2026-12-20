@@ -118,6 +118,7 @@ model AuditLog {
 
   @@index([userId])
   @@index([action])
+  @@index([createdAt])
   @@map("audit_logs")
 }
 
@@ -620,6 +621,8 @@ model CustomerWalletTransaction {
 
   @@index([customerId])
   @@index([walletId])
+  @@index([type, createdAt])
+  @@index([createdAt])
   @@map("customer_wallet_transactions")
 }
 
@@ -732,6 +735,9 @@ model CustomerMessage {
   @@index([recipient])
   @@index([status])
   @@index([createdAt])
+  @@index([status, createdAt])
+  @@index([customerId, createdAt])
+  @@index([supplierId, createdAt])
   @@index([routeId])
   @@map("customer_messages")
 }

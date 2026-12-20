@@ -1,4 +1,8 @@
 import { prisma } from "../../lib/prisma.js";
+import { parseListQuery } from "../../common/pagination/pagination.validation.js";
+import { buildOrderBy, buildPaginationMeta } from "../../common/pagination/pagination.util.js";
+import { buildDateRangeCondition, normalizeEnumFilter } from "../../common/filters/filter.util.js";
+import { buildTextSearchOr } from "../../common/search/search.util.js";
 
 function inferCategory(action: string): "SMPP" | "HTTP" | "Routing" | "Supplier" | "Security" | "Billing" {
   const upper = action.toUpperCase();
@@ -41,20 +45,48 @@ function inferSmppCommand(action: string): string {
 
 export const monitoringService = {
   // 1. HTTP REST Ingress API Request Logs
-  async getApiLogs(limit = 100, search?: string) {
-    const messages = await prisma.customerMessage.findMany({
-      take: limit,
-      orderBy: { createdAt: "desc" },
-      include: {
-        customer: {
-          select: {
-            id: true,
-            companyName: true,
-            displayName: true,
+  async getApiLogs(rawQuery: Record<string, unknown> = {}) {
+    const parsed = parseListQuery(rawQuery, {
+      defaultLimit: 25,
+      defaultSortBy: "createdAt",
+      defaultSortOrder: "desc",
+      allowedSortFields: ["createdAt", "status", "recipient", "senderId"],
+    });
+
+    const where: any = {};
+    const statusFilter = normalizeEnumFilter(parsed.status);
+    if (statusFilter) where.status = statusFilter;
+    const dateRange = buildDateRangeCondition(parsed.startDate, parsed.endDate);
+    if (dateRange) where.createdAt = dateRange;
+
+    const searchOr = buildTextSearchOr(parsed.search, [
+      "messageId",
+      "recipient",
+      "senderId",
+      "content",
+      "customer.companyName",
+      "customer.displayName",
+    ]);
+    if (searchOr) where.OR = searchOr;
+
+    const [messages, totalRecords] = await Promise.all([
+      prisma.customerMessage.findMany({
+        where,
+        skip: parsed.skip,
+        take: parsed.take,
+        orderBy: buildOrderBy(parsed.sortBy, parsed.sortOrder),
+        include: {
+          customer: {
+            select: {
+              id: true,
+              companyName: true,
+              displayName: true,
+            },
           },
         },
-      },
-    });
+      }),
+      prisma.customerMessage.count({ where }),
+    ]);
 
     const items = messages.map((m) => {
       const custName = m.customer?.companyName || m.customer?.displayName || "Wholesale Customer";
@@ -88,37 +120,61 @@ export const monitoringService = {
       };
     });
 
-    if (search && search.trim()) {
-      const q = search.trim().toLowerCase();
-      return items.filter(
-        (l) =>
-          l.customerName.toLowerCase().includes(q) ||
-          l.endpoint.toLowerCase().includes(q) ||
-          l.requestPayload.toLowerCase().includes(q) ||
-          l.ip.includes(q)
-      );
-    }
-
-    return items;
+    return {
+      items,
+      pagination: buildPaginationMeta(parsed.page, parsed.limit, totalRecords),
+      filters: { search: parsed.search || "", status: parsed.status || "all" },
+    };
   },
 
   // 2. SMPP Protocol Command & PDU Logs
-  async getSmppLogs(limit = 100, search?: string) {
-    const [auditLogs, ipLogs] = await Promise.all([
-      prisma.auditLog.findMany({
-        where: {
-          action: { contains: "SMPP", mode: "insensitive" },
-        },
-        take: limit,
-        orderBy: { createdAt: "desc" },
-        include: { user: true },
-      }),
+  async getSmppLogs(rawQuery: Record<string, unknown> = {}) {
+    const parsed = parseListQuery(rawQuery, {
+      defaultLimit: 25,
+      defaultSortBy: "createdAt",
+      defaultSortOrder: "desc",
+      allowedSortFields: ["createdAt"],
+    });
+    const dateRange = buildDateRangeCondition(parsed.startDate, parsed.endDate);
+
+    const ipWhere: any = { targetProtocol: "SMPP" };
+    if (dateRange) ipWhere.createdAt = dateRange;
+    const statusFilter = normalizeEnumFilter(parsed.status);
+    if (statusFilter === "ALLOWED" || statusFilter === "BLOCKED") {
+      ipWhere.accessDecision = statusFilter;
+    }
+    const ipSearchOr = buildTextSearchOr(parsed.search, ["requestedSystemId", "sourceIp", "reason"]);
+    if (ipSearchOr) ipWhere.OR = ipSearchOr;
+
+    const [ipLogs, totalIpLogs, auditLogs] = await Promise.all([
       prisma.customerIpAccessLog.findMany({
-        where: { targetProtocol: "SMPP" },
-        take: limit,
-        orderBy: { createdAt: "desc" },
+        where: ipWhere,
+        skip: parsed.skip,
+        take: parsed.take,
+        orderBy: { createdAt: parsed.sortOrder },
         include: { customer: true },
       }),
+      prisma.customerIpAccessLog.count({ where: ipWhere }),
+      parsed.page === 1
+        ? prisma.auditLog.findMany({
+            where: {
+              action: { contains: "SMPP", mode: "insensitive" },
+              ...(dateRange ? { createdAt: dateRange } : {}),
+              ...(parsed.search
+                ? {
+                    OR: [
+                      { action: { contains: parsed.search, mode: "insensitive" } },
+                      { details: { contains: parsed.search, mode: "insensitive" } },
+                      { ipAddress: { contains: parsed.search, mode: "insensitive" } },
+                    ],
+                  }
+                : {}),
+            },
+            take: parsed.limit,
+            orderBy: { createdAt: parsed.sortOrder },
+            include: { user: true },
+          })
+        : Promise.resolve([]),
     ]);
 
     const items: Array<{
@@ -132,20 +188,7 @@ export const monitoringService = {
       details: string;
     }> = [];
 
-    let seq = 1;
-    for (const log of auditLogs) {
-      items.push({
-        id: log.id,
-        timestamp: log.createdAt.toISOString(),
-        systemId: log.details?.match(/systemId[:=]\s*([^\s,]+)/i)?.[1] || "WEBSTUDIOSMS_SMPP",
-        command: inferSmppCommand(log.action),
-        sequenceNumber: seq++,
-        commandStatus: "ESME_ROK",
-        remoteIp: log.ipAddress || "127.0.0.1",
-        details: log.details || `SMPP Protocol Command: ${log.action}`,
-      });
-    }
-
+    let seq = parsed.skip + 1;
     for (const ipLog of ipLogs) {
       items.push({
         id: ipLog.id,
@@ -159,201 +202,204 @@ export const monitoringService = {
       });
     }
 
-    items.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-
-    if (search && search.trim()) {
-      const q = search.trim().toLowerCase();
-      return items.filter(
-        (l) =>
-          l.systemId.toLowerCase().includes(q) ||
-          l.command.toLowerCase().includes(q) ||
-          l.details.toLowerCase().includes(q) ||
-          l.remoteIp.includes(q)
-      );
-    }
-
-    return items;
-  },
-
-  // 3. Upstream Carrier Request & Dispatch Logs
-  async getSupplierRequestLogs(limit = 100, search?: string) {
-    const [requestLogs, recentMessages, suppliers] = await Promise.all([
-      prisma.supplierRequestLog.findMany({
-        take: limit,
-        orderBy: { createdAt: "desc" },
-        include: {
-          supplier: true,
-          responses: true,
-        },
-      }),
-      prisma.customerMessage.findMany({
-        where: { supplierId: { not: null } },
-        take: 30,
-        orderBy: { createdAt: "desc" },
-      }),
-      prisma.supplier.findMany({ select: { id: true, name: true, protocol: true, apiBaseUrl: true } }),
-    ]);
-
-    const items: Array<{
-      id: string;
-      timestamp: string;
-      supplierId: string;
-      supplierName: string;
-      method: string;
-      endpoint: string;
-      statusCode: number;
-      latencyMs: number;
-      status: "Success" | "Failed";
-    }> = [];
-
-    // Map genuine SupplierRequestLog records
-    for (const log of requestLogs) {
-      const resp = log.responses[0];
-      const isSuccess = resp ? resp.isSuccess : true;
-      const statusCode = resp ? resp.statusCode : 200;
-      const latencyMs = resp ? resp.latencyMs : 45;
-
+    for (const log of auditLogs) {
       items.push({
         id: log.id,
         timestamp: log.createdAt.toISOString(),
-        supplierId: log.supplierId,
-        supplierName: log.supplier.name,
-        method: log.method || "POST",
-        endpoint: log.endpoint || "/sms/send",
-        statusCode,
-        latencyMs,
-        status: isSuccess ? "Success" : "Failed",
+        systemId: log.details?.match(/systemId[:=]\s*([^\s,]+)/i)?.[1] || "WEBSTUDIOSMS_SMPP",
+        command: inferSmppCommand(log.action),
+        sequenceNumber: seq++,
+        commandStatus: "ESME_ROK",
+        remoteIp: log.ipAddress || "127.0.0.1",
+        details: log.details || `SMPP Protocol Command: ${log.action}`,
       });
     }
 
-    // Add recent message dispatch events
-    for (const msg of recentMessages) {
-      const sup = suppliers.find((s) => s.id === msg.supplierId);
-      if (sup) {
-        items.push({
-          id: `dsp-${msg.id}`,
-          timestamp: msg.createdAt.toISOString(),
-          supplierId: sup.id,
-          supplierName: sup.name,
-          method: "POST",
-          endpoint: sup.apiBaseUrl ? `${sup.apiBaseUrl}/sms/send` : "/v1/sms/dispatch",
-          statusCode: msg.status === "FAILED" ? 502 : 200,
-          latencyMs: 42,
-          status: msg.status === "FAILED" ? "Failed" : "Success",
-        });
-      }
+    items.sort((a, b) =>
+      parsed.sortOrder === "asc"
+        ? new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
+        : new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(),
+    );
+
+    const sliced = items.slice(0, parsed.limit);
+    return {
+      items: sliced,
+      pagination: buildPaginationMeta(parsed.page, parsed.limit, Math.max(totalIpLogs, sliced.length)),
+      filters: { search: parsed.search || "", status: parsed.status || "all" },
+    };
+  },
+
+  // 3. Upstream Carrier Request & Dispatch Logs
+  async getSupplierRequestLogs(rawQuery: Record<string, unknown> = {}) {
+    const parsed = parseListQuery(rawQuery, {
+      defaultLimit: 25,
+      defaultSortBy: "createdAt",
+      defaultSortOrder: "desc",
+      allowedSortFields: ["createdAt", "status", "statusCode", "latencyMs"],
+    });
+
+    const where: any = {};
+    const statusFilter = normalizeEnumFilter(parsed.status);
+    if (statusFilter === "SUCCESS" || statusFilter === "FAILED" || statusFilter === "TIMEOUT") {
+      where.status = statusFilter;
     }
+    const dateRange = buildDateRangeCondition(parsed.startDate, parsed.endDate);
+    if (dateRange) where.createdAt = dateRange;
 
-    items.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    const searchOr = buildTextSearchOr(parsed.search, [
+      "supplierMessageId",
+      "errorMessage",
+      "supplier.name",
+      "supplier.code",
+    ]);
+    if (searchOr) where.OR = searchOr;
 
-    if (search && search.trim()) {
-      const q = search.trim().toLowerCase();
-      return items.filter(
-        (l) =>
-          l.supplierName.toLowerCase().includes(q) ||
-          l.endpoint.toLowerCase().includes(q) ||
-          String(l.statusCode).includes(q)
-      );
-    }
+    const [attempts, totalRecords] = await Promise.all([
+      prisma.supplierAttempt.findMany({
+        where,
+        skip: parsed.skip,
+        take: parsed.take,
+        orderBy: buildOrderBy(parsed.sortBy, parsed.sortOrder),
+        include: {
+          supplier: { select: { id: true, name: true, apiBaseUrl: true } },
+        },
+      }),
+      prisma.supplierAttempt.count({ where }),
+    ]);
 
-    return items;
+    const items = attempts.map((a) => ({
+      id: a.id,
+      timestamp: a.createdAt.toISOString(),
+      supplierId: a.supplierId,
+      supplierName: a.supplier?.name || "Upstream Carrier",
+      method: "POST",
+      endpoint: a.supplier?.apiBaseUrl ? `${a.supplier.apiBaseUrl}/sms/send` : "/v1/sms/dispatch",
+      statusCode: a.statusCode || (a.status === "SUCCESS" ? 200 : 502),
+      latencyMs: a.latencyMs || 42,
+      status: a.status === "SUCCESS" ? ("Success" as const) : ("Failed" as const),
+    }));
+
+    return {
+      items,
+      pagination: buildPaginationMeta(parsed.page, parsed.limit, totalRecords),
+      filters: { search: parsed.search || "", status: parsed.status || "all" },
+    };
   },
 
   // 4. NOC Operational System Events
-  async getSystemEvents(limit = 100, category?: string, severity?: string, search?: string) {
-    const logs = await prisma.auditLog.findMany({
-      take: limit,
-      orderBy: { createdAt: "desc" },
-      include: { user: true },
+  async getSystemEvents(rawQuery: Record<string, unknown> = {}) {
+    const parsed = parseListQuery(rawQuery, {
+      defaultLimit: 25,
+      defaultSortBy: "createdAt",
+      defaultSortOrder: "desc",
+      allowedSortFields: ["createdAt", "action"],
     });
+    const dateRange = buildDateRangeCondition(parsed.startDate, parsed.endDate);
+    const where: any = {};
+    if (dateRange) where.createdAt = dateRange;
+    const category = typeof rawQuery.category === "string" && rawQuery.category !== "ALL" ? rawQuery.category : undefined;
+    const severity = typeof rawQuery.severity === "string" && rawQuery.severity !== "ALL" ? rawQuery.severity : undefined;
 
-    let items = logs.map((log) => {
-      const cat = inferCategory(log.action);
-      const sev = inferSeverity(log.action);
-      const title = log.action.replace(/_/g, " ");
-      const description = log.details || `System event ${log.action} logged`;
-      const actor = log.user?.name || log.user?.email || "System Operator";
-
-      return {
-        id: log.id,
-        timestamp: log.createdAt.toISOString(),
-        category: cat,
-        severity: sev,
-        title,
-        description,
-        actor,
-      };
-    });
-
-    if (category && category !== "ALL") {
-      items = items.filter((evt) => evt.category === category);
+    if (category) {
+      const catUpper = category.toUpperCase();
+      if (catUpper === "SMPP") where.action = { contains: "SMPP", mode: "insensitive" };
+      else if (catUpper === "SECURITY") where.OR = [{ action: { contains: "AUTH", mode: "insensitive" } }, { action: { contains: "LOGIN", mode: "insensitive" } }, { action: { contains: "IP_WHITELIST", mode: "insensitive" } }];
+      else if (catUpper === "SUPPLIER") where.action = { contains: "SUPPLIER", mode: "insensitive" };
+      else if (catUpper === "ROUTING") where.OR = [{ action: { contains: "ROUTE", mode: "insensitive" } }, { action: { contains: "SENDER_ID", mode: "insensitive" } }];
+      else if (catUpper === "BILLING") where.OR = [{ action: { contains: "INVOICE", mode: "insensitive" } }, { action: { contains: "WALLET", mode: "insensitive" } }, { action: { contains: "BALANCE", mode: "insensitive" } }];
+    }
+    if (severity) {
+      const sevUpper = severity.toUpperCase();
+      if (sevUpper === "ERROR" || sevUpper === "CRITICAL") {
+        where.AND = [...(where.AND || []), { OR: [{ action: { contains: "FAIL", mode: "insensitive" } }, { action: { contains: "ERROR", mode: "insensitive" } }, { action: { contains: "REJECT", mode: "insensitive" } }, { action: { contains: "BLOCKED", mode: "insensitive" } }] }];
+      } else if (sevUpper === "WARNING") {
+        where.AND = [...(where.AND || []), { OR: [{ action: { contains: "SUSPEND", mode: "insensitive" } }, { action: { contains: "DELETE", mode: "insensitive" } }, { action: { contains: "REVOKE", mode: "insensitive" } }] }];
+      }
     }
 
-    if (severity && severity !== "ALL") {
-      items = items.filter((evt) => evt.severity === severity);
+    const searchOr = buildTextSearchOr(parsed.search, ["action", "details", "ipAddress", "user.name", "user.email"]);
+    if (searchOr) {
+      where.AND = [...(where.AND || []), { OR: searchOr }];
     }
 
-    if (search && search.trim()) {
-      const q = search.trim().toLowerCase();
-      items = items.filter(
-        (evt) =>
-          evt.title.toLowerCase().includes(q) ||
-          evt.description.toLowerCase().includes(q) ||
-          evt.category.toLowerCase().includes(q)
-      );
-    }
+    const [logs, totalRecords] = await Promise.all([
+      prisma.auditLog.findMany({
+        where,
+        skip: parsed.skip,
+        take: parsed.take,
+        orderBy: buildOrderBy(parsed.sortBy, parsed.sortOrder),
+        include: { user: true },
+      }),
+      prisma.auditLog.count({ where }),
+    ]);
 
-    return items;
+    const items = logs.map((log) => ({
+      id: log.id,
+      timestamp: log.createdAt.toISOString(),
+      category: inferCategory(log.action),
+      severity: inferSeverity(log.action),
+      title: log.action.replace(/_/g, " "),
+      description: log.details || `System event ${log.action} logged`,
+      actor: log.user?.name || log.user?.email || "System Operator",
+    }));
+
+    return {
+      items,
+      pagination: buildPaginationMeta(parsed.page, parsed.limit, totalRecords),
+      filters: { search: parsed.search || "", category: category || "ALL", severity: severity || "ALL" },
+    };
   },
 
   // 5. Super Admin Audit & Change Log
-  async getAuditLogs(limit = 100, search?: string) {
-    const logs = await prisma.auditLog.findMany({
-      take: limit,
-      orderBy: { createdAt: "desc" },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            role: true,
+  async getAuditLogs(rawQuery: Record<string, unknown> = {}) {
+    const parsed = parseListQuery(rawQuery, {
+      defaultLimit: 25,
+      defaultSortBy: "createdAt",
+      defaultSortOrder: "desc",
+      allowedSortFields: ["createdAt", "action", "ipAddress"],
+    });
+    const dateRange = buildDateRangeCondition(parsed.startDate, parsed.endDate);
+    const where: any = {};
+    if (dateRange) where.createdAt = dateRange;
+    const searchOr = buildTextSearchOr(parsed.search, ["action", "details", "ipAddress", "user.name", "user.email"]);
+    if (searchOr) where.OR = searchOr;
+
+    const [logs, totalRecords] = await Promise.all([
+      prisma.auditLog.findMany({
+        where,
+        skip: parsed.skip,
+        take: parsed.take,
+        orderBy: buildOrderBy(parsed.sortBy, parsed.sortOrder),
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              role: true,
+            },
           },
         },
-      },
-    });
+      }),
+      prisma.auditLog.count({ where }),
+    ]);
 
-    const items = logs.map((log) => {
-      const adminUser = log.user?.name || log.user?.email || "Super Administrator";
-      const resourceType = inferResourceType(log.action);
-      const resourceId = log.id.slice(0, 8);
-      const details = log.details || `Administrative action ${log.action} executed`;
+    const items = logs.map((log) => ({
+      id: log.id,
+      timestamp: log.createdAt.toISOString(),
+      adminUser: log.user?.name || log.user?.email || "Super Administrator",
+      action: log.action,
+      resourceType: inferResourceType(log.action),
+      resourceId: log.id.slice(0, 8),
+      details: log.details || `Administrative action ${log.action} executed`,
+      ipAddress: log.ipAddress || "127.0.0.1",
+    }));
 
-      return {
-        id: log.id,
-        timestamp: log.createdAt.toISOString(),
-        adminUser,
-        action: log.action,
-        resourceType,
-        resourceId,
-        details,
-        ipAddress: log.ipAddress || "127.0.0.1",
-      };
-    });
-
-    if (search && search.trim()) {
-      const q = search.trim().toLowerCase();
-      return items.filter(
-        (l) =>
-          l.adminUser.toLowerCase().includes(q) ||
-          l.action.toLowerCase().includes(q) ||
-          l.details.toLowerCase().includes(q) ||
-          l.resourceType.toLowerCase().includes(q) ||
-          l.ipAddress.includes(q)
-      );
-    }
-
-    return items;
+    return {
+      items,
+      pagination: buildPaginationMeta(parsed.page, parsed.limit, totalRecords),
+      filters: { search: parsed.search || "" },
+    };
   },
 
   // 6. Fraud & Anomaly Traffic Detection

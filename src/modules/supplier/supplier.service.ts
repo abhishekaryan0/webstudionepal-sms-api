@@ -2,6 +2,9 @@ import { prisma } from "../../lib/prisma.js";
 import { ApiError } from "../../utils/api-error.js";
 import { encryptCredential, decryptCredential, maskSecret } from "../../utils/crypto.js";
 import { getSupplierAdapter } from "./adapters/adapter.factory.js";
+import { parseListQuery } from "../../common/pagination/pagination.validation.js";
+import { buildOrderBy, buildPaginationMeta } from "../../common/pagination/pagination.util.js";
+import { buildTextSearchOr } from "../../common/search/search.util.js";
 import {
   CreateSupplierInput,
   UpdateSupplierInput,
@@ -848,9 +851,36 @@ export const supplierService = {
   /**
    * List all configured supplier buy rates / route costs across all upstream carriers
    */
-  async listAllRates() {
-    const [supplierRates, supplierRoutes] = await Promise.all([
+  async listAllRates(rawQuery: Record<string, unknown> = {}) {
+    const parsed = parseListQuery(rawQuery, {
+      defaultLimit: 25,
+      defaultSortBy: "updatedAt",
+      defaultSortOrder: "desc",
+      allowedSortFields: ["updatedAt", "country", "prefix", "rate", "currency"],
+    });
+
+    const rateWhere: any = {};
+    if (typeof rawQuery.supplierId === "string" && rawQuery.supplierId.trim()) {
+      rateWhere.supplierId = rawQuery.supplierId.trim();
+    }
+    if (typeof rawQuery.country === "string" && rawQuery.country.trim() && rawQuery.country !== "ALL") {
+      rateWhere.country = { contains: rawQuery.country.trim(), mode: "insensitive" };
+    }
+    const rateSearchOr = buildTextSearchOr(parsed.search, [
+      "country",
+      "prefix",
+      "operator",
+      "currency",
+      "supplier.name",
+      "supplier.code",
+    ]);
+    if (rateSearchOr) rateWhere.OR = rateSearchOr;
+
+    const [supplierRates, totalRates, supplierRoutes] = await Promise.all([
       prisma.supplierRate.findMany({
+        where: rateWhere,
+        skip: parsed.skip,
+        take: parsed.take,
         include: {
           supplier: {
             select: {
@@ -863,23 +893,42 @@ export const supplierService = {
             },
           },
         },
-        orderBy: { updatedAt: "desc" },
+        orderBy: buildOrderBy(parsed.sortBy, parsed.sortOrder),
       }),
-      prisma.supplierRoute.findMany({
-        include: {
-          supplier: {
-            select: {
-              id: true,
-              code: true,
-              name: true,
-              country: true,
-              defaultCurrency: true,
-              protocol: true,
+      prisma.supplierRate.count({ where: rateWhere }),
+      parsed.page === 1
+        ? prisma.supplierRoute.findMany({
+            where: {
+              ...(typeof rawQuery.supplierId === "string" && rawQuery.supplierId.trim()
+                ? { supplierId: rawQuery.supplierId.trim() }
+                : {}),
+              ...(parsed.search
+                ? {
+                    OR: buildTextSearchOr(parsed.search, [
+                      "routeName",
+                      "prefix",
+                      "supplier.name",
+                      "supplier.country",
+                    ]),
+                  }
+                : {}),
             },
-          },
-        },
-        orderBy: { updatedAt: "desc" },
-      }),
+            take: parsed.take,
+            include: {
+              supplier: {
+                select: {
+                  id: true,
+                  code: true,
+                  name: true,
+                  country: true,
+                  defaultCurrency: true,
+                  protocol: true,
+                },
+              },
+            },
+            orderBy: { updatedAt: "desc" },
+          })
+        : Promise.resolve([]),
     ]);
 
     const items: any[] = [];
@@ -923,6 +972,9 @@ export const supplierService = {
       }
     }
 
-    return items;
+    return {
+      items: items.slice(0, parsed.limit),
+      pagination: buildPaginationMeta(parsed.page, parsed.limit, Math.max(totalRates, items.length)),
+    };
   },
 };

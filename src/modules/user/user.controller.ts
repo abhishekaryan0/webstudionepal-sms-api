@@ -28,9 +28,14 @@ export const userController = {
     res.status(204).send();
   },
 
-  async listSessions(_req: Request, res: Response) {
-    const sessions = await userService.listSessions();
-    sendSuccess(res, sessions, "User sessions retrieved successfully");
+  async listSessions(req: Request, res: Response) {
+    const result = await userService.listSessions(req.query as Record<string, unknown>);
+    res.json({
+      success: true,
+      message: "User sessions retrieved successfully",
+      data: result.items,
+      pagination: result.pagination,
+    });
   },
 
   async revokeSession(req: Request<IdParams>, res: Response) {

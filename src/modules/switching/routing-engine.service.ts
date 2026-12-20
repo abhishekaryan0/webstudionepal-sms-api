@@ -1,4 +1,6 @@
 import { prisma } from "../../lib/prisma.js";
+import { parseListQuery } from "../../common/pagination/pagination.validation.js";
+import { buildOrderBy, buildPaginationMeta } from "../../common/pagination/pagination.util.js";
 import { ApiError } from "../../utils/api-error.js";
 import { logger } from "../../utils/logger.js";
 import { destinationResolverService } from "./destination-resolver.service.js";
@@ -72,69 +74,88 @@ async function recordRoutingAudit(
 }
 
 export const routingEngineService = {
-  async list(filters?: { search?: string; status?: string; policyType?: string; limit?: number }) {
-    const where: any = {};
-    if (filters?.status && filters.status !== "ALL") {
-      where.status = filters.status === "INACTIVE" ? "DISABLED" : filters.status;
-    }
-    if (filters?.policyType && filters.policyType !== "ALL") {
-      where.policyType = filters.policyType;
-    }
+  async list(rawQuery: Record<string, unknown> = {}) {
+    const parsed = parseListQuery(rawQuery, {
+      defaultLimit: 25,
+      defaultSortBy: "priority",
+      defaultSortOrder: "asc",
+      allowedSortFields: ["priority", "createdAt", "updatedAt", "name", "ruleCode", "status"],
+    });
 
-    const rules = await prisma.routingRule.findMany({
-      where,
-      take: filters?.limit || 100,
-      orderBy: [{ priority: "asc" }, { createdAt: "desc" }],
-      include: {
-        targetSupplier: {
-          select: {
-            id: true,
-            code: true,
-            name: true,
-            country: true,
-            protocol: true,
-            status: true,
-            connectionStatus: true,
-            tpsLimit: true,
+    const where: any = {};
+    if (parsed.status && parsed.status !== "ALL") {
+      where.status = parsed.status.toUpperCase() === "INACTIVE" ? "DISABLED" : parsed.status.toUpperCase();
+    }
+    const policyType = typeof rawQuery.policyType === "string" && rawQuery.policyType !== "ALL" ? rawQuery.policyType.trim().toUpperCase() : undefined;
+    if (policyType) {
+      where.policyType = policyType;
+    }
+    if (parsed.search) {
+      const q = parsed.search;
+      where.OR = [
+        { name: { contains: q, mode: "insensitive" } },
+        { ruleCode: { contains: q, mode: "insensitive" } },
+        { targetSupplier: { name: { contains: q, mode: "insensitive" } } },
+        { targetRouteGroup: { name: { contains: q, mode: "insensitive" } } },
+        {
+          conditions: {
+            some: {
+              OR: [
+                { value: { contains: q, mode: "insensitive" } },
+                { mcc: { contains: q, mode: "insensitive" } },
+                { mnc: { contains: q, mode: "insensitive" } },
+                { operatorName: { contains: q, mode: "insensitive" } },
+                { country: { contains: q, mode: "insensitive" } },
+              ],
+            },
           },
         },
-        targetRouteGroup: {
-          include: {
-            members: {
-              include: {
-                supplier: {
-                  select: { id: true, code: true, name: true, protocol: true, status: true },
+      ];
+    }
+
+    const [rules, totalRecords] = await Promise.all([
+      prisma.routingRule.findMany({
+        where,
+        skip: parsed.skip,
+        take: parsed.take,
+        orderBy: buildOrderBy(parsed.sortBy, parsed.sortOrder),
+        include: {
+          targetSupplier: {
+            select: {
+              id: true,
+              code: true,
+              name: true,
+              country: true,
+              protocol: true,
+              status: true,
+              connectionStatus: true,
+              tpsLimit: true,
+            },
+          },
+          targetRouteGroup: {
+            include: {
+              members: {
+                include: {
+                  supplier: {
+                    select: { id: true, code: true, name: true, protocol: true, status: true },
+                  },
                 },
               },
             },
           },
+          conditions: {
+            orderBy: [{ priority: "asc" }, { createdAt: "asc" }],
+          },
         },
-        conditions: {
-          orderBy: [{ priority: "asc" }, { createdAt: "asc" }],
-        },
-      },
-    });
+      }),
+      prisma.routingRule.count({ where }),
+    ]);
 
-    if (filters?.search && filters.search.trim()) {
-      const q = filters.search.trim().toLowerCase();
-      return rules.filter(
-        (r) =>
-          r.name.toLowerCase().includes(q) ||
-          r.ruleCode.toLowerCase().includes(q) ||
-          r.targetSupplier?.name.toLowerCase().includes(q) ||
-          r.targetRouteGroup?.name.toLowerCase().includes(q) ||
-          r.conditions.some(
-            (c) =>
-              c.value.toLowerCase().includes(q) ||
-              (c.mcc && c.mcc.toLowerCase().includes(q)) ||
-              (c.mnc && c.mnc.toLowerCase().includes(q)) ||
-              (c.operatorName && c.operatorName.toLowerCase().includes(q)) ||
-              (c.country && c.country.toLowerCase().includes(q))
-          )
-      );
-    }
-
-    return rules;
+    return {
+      items: rules,
+      pagination: buildPaginationMeta(parsed.page, parsed.limit, totalRecords),
+      filters: { search: parsed.search || "", status: parsed.status || "all", policyType: policyType || "ALL" },
+    };
   },
 
   async getById(id: string) {

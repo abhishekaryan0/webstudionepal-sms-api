@@ -62,8 +62,13 @@ export const supplierController = {
     sendSuccess(res, result);
   },
 
-  async listAllRates(_req: Request, res: Response) {
-    const result = await supplierService.listAllRates();
-    sendSuccess(res, result, "All supplier buy rates retrieved successfully");
+  async listAllRates(req: Request, res: Response) {
+    const result = await supplierService.listAllRates(req.query as Record<string, unknown>);
+    res.json({
+      success: true,
+      message: "All supplier buy rates retrieved successfully",
+      data: result.items,
+      pagination: result.pagination,
+    });
   },
 };

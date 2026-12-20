@@ -362,6 +362,10 @@ export const ipWhitelistService = {
         page,
         limit,
         pages: Math.ceil(total / limit) || 1,
+        totalRecords: total,
+        totalPages: Math.ceil(total / limit) || 1,
+        hasNextPage: page < (Math.ceil(total / limit) || 1),
+        hasPreviousPage: page > 1,
       },
     };
   },
@@ -842,6 +846,10 @@ export const ipWhitelistService = {
         page,
         limit,
         pages: Math.ceil(total / limit) || 1,
+        totalRecords: total,
+        totalPages: Math.ceil(total / limit) || 1,
+        hasNextPage: page < (Math.ceil(total / limit) || 1),
+        hasPreviousPage: page > 1,
       },
     };
   },
@@ -880,6 +888,10 @@ export const ipWhitelistService = {
         page,
         limit,
         pages: Math.ceil(total / limit) || 1,
+        totalRecords: total,
+        totalPages: Math.ceil(total / limit) || 1,
+        hasNextPage: page < (Math.ceil(total / limit) || 1),
+        hasPreviousPage: page > 1,
       },
     };
   },

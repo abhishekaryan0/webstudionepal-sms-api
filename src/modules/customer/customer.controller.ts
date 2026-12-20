@@ -105,23 +105,33 @@ export const customerController = {
     sendSuccess(res, result, "Rate assigned successfully");
   },
 
-  async listAllApiCredentials(_req: Request, res: Response) {
-    const result = await customerService.listAllApiCredentials();
+  async listAllApiCredentials(req: Request, res: Response) {
+    const result = await customerService.listAllApiCredentials(req.query as any);
     sendSuccess(res, result, "All customer API credentials retrieved successfully");
   },
 
-  async listGatewaySessions(_req: Request, res: Response) {
-    const result = await customerService.listGatewaySessions();
-    sendSuccess(res, result, "Gateway ingress sessions retrieved successfully");
+  async listGatewaySessions(req: Request, res: Response) {
+    const result = await customerService.listGatewaySessions(req.query as any);
+    res.json({
+      success: true,
+      message: "Gateway ingress sessions retrieved successfully",
+      data: result.items,
+      pagination: result.pagination,
+    });
   },
 
-  async listAllRates(_req: Request, res: Response) {
-    const result = await customerService.listAllRates();
-    sendSuccess(res, result, "All customer selling rates retrieved successfully");
+  async listAllRates(req: Request, res: Response) {
+    const result = await customerService.listAllRates(req.query as any);
+    res.json({
+      success: true,
+      message: "All customer selling rates retrieved successfully",
+      data: result.items,
+      pagination: result.pagination,
+    });
   },
 
-  async listAllWallets(_req: Request, res: Response) {
-    const result = await customerService.listAllWallets();
+  async listAllWallets(req: Request, res: Response) {
+    const result = await customerService.listAllWallets(req.query as any);
     sendSuccess(res, result, "All customer wallets retrieved successfully");
   },
 
@@ -140,8 +150,8 @@ export const customerController = {
     sendSuccess(res, result, "Gateway messages retrieved successfully");
   },
 
-  async listDlrCallbacks(_req: Request, res: Response) {
-    const result = await customerService.listDlrCallbacks();
+  async listDlrCallbacks(req: Request, res: Response) {
+    const result = await customerService.listDlrCallbacks(req.query as any);
     sendSuccess(res, result, "Customer DLR return channels retrieved successfully");
   },
 };

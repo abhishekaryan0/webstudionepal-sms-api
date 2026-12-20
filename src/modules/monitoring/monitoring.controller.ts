@@ -4,13 +4,13 @@ import { monitoringService } from "./monitoring.service.js";
 export const monitoringController = {
   async getApiLogs(req: Request, res: Response, next: NextFunction) {
     try {
-      const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 100;
-      const search = req.query.search ? String(req.query.search) : undefined;
-      const data = await monitoringService.getApiLogs(limit, search);
+      const result = await monitoringService.getApiLogs(req.query as Record<string, unknown>);
       res.json({
         success: true,
         message: "API request logs loaded successfully",
-        data,
+        data: result.items,
+        pagination: result.pagination,
+        filters: result.filters,
       });
     } catch (err) {
       next(err);
@@ -19,13 +19,13 @@ export const monitoringController = {
 
   async getSmppLogs(req: Request, res: Response, next: NextFunction) {
     try {
-      const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 100;
-      const search = req.query.search ? String(req.query.search) : undefined;
-      const data = await monitoringService.getSmppLogs(limit, search);
+      const result = await monitoringService.getSmppLogs(req.query as Record<string, unknown>);
       res.json({
         success: true,
         message: "SMPP command PDU logs loaded successfully",
-        data,
+        data: result.items,
+        pagination: result.pagination,
+        filters: result.filters,
       });
     } catch (err) {
       next(err);
@@ -34,13 +34,13 @@ export const monitoringController = {
 
   async getSupplierRequestLogs(req: Request, res: Response, next: NextFunction) {
     try {
-      const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 100;
-      const search = req.query.search ? String(req.query.search) : undefined;
-      const data = await monitoringService.getSupplierRequestLogs(limit, search);
+      const result = await monitoringService.getSupplierRequestLogs(req.query as Record<string, unknown>);
       res.json({
         success: true,
         message: "Supplier request logs loaded successfully",
-        data,
+        data: result.items,
+        pagination: result.pagination,
+        filters: result.filters,
       });
     } catch (err) {
       next(err);
@@ -49,15 +49,13 @@ export const monitoringController = {
 
   async getSystemEvents(req: Request, res: Response, next: NextFunction) {
     try {
-      const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 100;
-      const category = req.query.category ? String(req.query.category) : undefined;
-      const severity = req.query.severity ? String(req.query.severity) : undefined;
-      const search = req.query.search ? String(req.query.search) : undefined;
-      const data = await monitoringService.getSystemEvents(limit, category, severity, search);
+      const result = await monitoringService.getSystemEvents(req.query as Record<string, unknown>);
       res.json({
         success: true,
         message: "System events loaded successfully",
-        data,
+        data: result.items,
+        pagination: result.pagination,
+        filters: result.filters,
       });
     } catch (err) {
       next(err);
@@ -66,13 +64,13 @@ export const monitoringController = {
 
   async getAuditLogs(req: Request, res: Response, next: NextFunction) {
     try {
-      const limit = req.query.limit ? parseInt(String(req.query.limit), 10) : 100;
-      const search = req.query.search ? String(req.query.search) : undefined;
-      const data = await monitoringService.getAuditLogs(limit, search);
+      const result = await monitoringService.getAuditLogs(req.query as Record<string, unknown>);
       res.json({
         success: true,
         message: "Audit logs loaded successfully",
-        data,
+        data: result.items,
+        pagination: result.pagination,
+        filters: result.filters,
       });
     } catch (err) {
       next(err);

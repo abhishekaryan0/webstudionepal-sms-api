@@ -1,4 +1,7 @@
 import { prisma } from "../../lib/prisma.js";
+import { parseListQuery } from "../../common/pagination/pagination.validation.js";
+import { buildOrderBy, buildPaginationMeta } from "../../common/pagination/pagination.util.js";
+import { buildTextSearchOr } from "../../common/search/search.util.js";
 import { ApiError } from "../../utils/api-error.js";
 
 export const failoverService = {
@@ -78,22 +81,42 @@ export const failoverService = {
     return retryableList.includes(codeStr) || codeStr.includes("50") || codeStr.includes("TIMEOUT");
   },
 
-  async getFailoverEvents(limit = 50) {
-    const attempts = await prisma.supplierAttempt.findMany({
-      where: {
-        attemptNumber: { gt: 1 },
-      },
-      take: limit,
-      orderBy: { createdAt: "desc" },
-      include: {
-        message: {
-          include: { customer: true },
-        },
-        supplier: true,
-      },
+  async getFailoverEvents(rawQuery: Record<string, unknown> = {}) {
+    const parsed = parseListQuery(rawQuery, {
+      defaultLimit: 25,
+      defaultSortBy: "createdAt",
+      defaultSortOrder: "desc",
+      allowedSortFields: ["createdAt", "attemptNumber", "status", "latencyMs"],
     });
 
-    return attempts.map((att) => ({
+    const where: any = { attemptNumber: { gt: 1 } };
+    const searchOr = buildTextSearchOr(parsed.search, [
+      "errorMessage",
+      "supplier.name",
+      "supplier.code",
+      "message.messageId",
+      "message.customer.displayName",
+      "message.customer.companyName",
+    ]);
+    if (searchOr) where.OR = searchOr;
+
+    const [attempts, totalRecords] = await Promise.all([
+      prisma.supplierAttempt.findMany({
+        where,
+        skip: parsed.skip,
+        take: parsed.take,
+        orderBy: buildOrderBy(parsed.sortBy, parsed.sortOrder),
+        include: {
+          message: {
+            include: { customer: true },
+          },
+          supplier: true,
+        },
+      }),
+      prisma.supplierAttempt.count({ where }),
+    ]);
+
+    const items = attempts.map((att) => ({
       id: att.id,
       timestamp: att.createdAt.toISOString(),
       internalMessageId: att.message.messageId,
@@ -106,5 +129,10 @@ export const failoverService = {
       latencyMs: att.latencyMs,
       errorMessage: att.errorMessage || "Standby route triggered",
     }));
+
+    return {
+      items,
+      pagination: buildPaginationMeta(parsed.page, parsed.limit, totalRecords),
+    };
   },
 };
