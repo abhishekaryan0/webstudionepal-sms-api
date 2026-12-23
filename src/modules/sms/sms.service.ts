@@ -229,6 +229,7 @@ export const smsService = {
           to: cleanTo,
           content: cleanMessage,
           senderId: supplierFacingSender,
+          templateId: (selectedSupplier.metadata as any)?.authTemplateId,
         });
 
         dispatchLatencyMs = Date.now() - dispatchStart;

@@ -1413,6 +1413,7 @@ export const smppService = {
             to: cleanTo,
             content: cleanMessage,
             senderId: supplierFacingSender,
+            templateId: (supplierMetadata as any)?.authTemplateId,
           });
 
           const dispatchLatencyMs = Date.now() - dispatchStart;

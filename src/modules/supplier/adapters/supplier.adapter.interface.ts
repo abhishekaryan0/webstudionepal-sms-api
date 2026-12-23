@@ -22,6 +22,7 @@ export interface SendSmsPayload {
   senderId?: string;
   smsType?: number;
   mmsTitle?: string;
+  templateId?: string;
 }
 
 export interface SendSmsResult {

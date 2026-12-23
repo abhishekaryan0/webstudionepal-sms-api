@@ -9,11 +9,17 @@ import {
 const QUICKCONNECT_AUTH_URL = "https://app.quickconnect.biz/api/api/v1/login";
 
 export class QuickConnectAdapter implements ISupplierAdapter {
-  private formatMessageWithTemplate(rawContent: string): string {
+  private extractOtpDigits(rawContent: string): string | undefined {
     const trimmed = (rawContent || "").trim();
     const compactDigits = trimmed.replace(/[\[\]\s-]/g, "");
-    const isDigitOtp = /^\d{4,8}$/.test(compactDigits);
-    const otpMatch = isDigitOtp ? compactDigits : trimmed.length <= 60 ? trimmed.match(/\b(\d{4,8})\b/)?.[1] : undefined;
+    if (/^\d{4,8}$/.test(compactDigits)) return compactDigits;
+    if (trimmed.length <= 60) return trimmed.match(/\b(\d{4,8})\b/)?.[1];
+    return undefined;
+  }
+
+  private formatMessageWithTemplate(rawContent: string): string {
+    const trimmed = (rawContent || "").trim();
+    const otpMatch = this.extractOtpDigits(trimmed);
 
     if (!otpMatch) {
       return trimmed;
@@ -211,14 +217,28 @@ export class QuickConnectAdapter implements ISupplierAdapter {
     try {
       const endpoint = this.formatMessagingUrl(baseUrl, "/v3/messaging");
       const numbers = Array.isArray(payload.to) ? payload.to : [payload.to];
-      const formattedMessage = this.formatMessageWithTemplate(payload.content);
-      const body = {
-        message: formattedMessage,
-        recipients: numbers.map((mobile) => ({
-          mobile: String(mobile).trim().replace(/^\+?977(?=\d{10}$)/, ""),
-          postData: {},
-        })),
-      };
+      const otpDigits = this.extractOtpDigits(payload.content);
+      const authTemplateId = (payload.templateId || process.env.QUICKCONNECT_AUTH_TEMPLATE_ID || "").trim();
+
+      const body =
+        authTemplateId && otpDigits
+          ? {
+              template_id: authTemplateId,
+              recipients: numbers.map((mobile) => ({
+                mobile: String(mobile).trim().replace(/^\+?977(?=\d{10}$)/, ""),
+                postData: {
+                  otp: otpDigits,
+                  minutes: "2 minutes",
+                },
+              })),
+            }
+          : {
+              message: this.formatMessageWithTemplate(payload.content),
+              recipients: numbers.map((mobile) => ({
+                mobile: String(mobile).trim().replace(/^\+?977(?=\d{10}$)/, ""),
+                postData: {},
+              })),
+            };
 
       const response = await fetch(endpoint, {
         method: "POST",
