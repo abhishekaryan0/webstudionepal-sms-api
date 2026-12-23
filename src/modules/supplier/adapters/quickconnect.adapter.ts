@@ -218,7 +218,11 @@ export class QuickConnectAdapter implements ISupplierAdapter {
       const endpoint = this.formatMessagingUrl(baseUrl, "/v3/messaging");
       const numbers = Array.isArray(payload.to) ? payload.to : [payload.to];
       const otpDigits = this.extractOtpDigits(payload.content);
-      const authTemplateId = (payload.templateId || process.env.QUICKCONNECT_AUTH_TEMPLATE_ID || "").trim();
+      const authTemplateId = (
+        payload.templateId ||
+        process.env.QUICKCONNECT_AUTH_TEMPLATE_ID ||
+        "20261218144539772"
+      ).trim();
 
       const body =
         authTemplateId && otpDigits
