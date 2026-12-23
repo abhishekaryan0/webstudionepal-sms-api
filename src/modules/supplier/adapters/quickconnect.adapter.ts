@@ -19,9 +19,7 @@ export class QuickConnectAdapter implements ISupplierAdapter {
       return trimmed;
     }
 
-    const minutesMatch = trimmed.match(/(\d+\s*(?:min|minute|minutes))/i)?.[1];
-    const minutes = minutesMatch || "5 minutes";
-    return `Your OTP for login is ${otpMatch}.It is valid for ${minutes}.Do not share it with anyone.`;
+    return `Your OTP for login is ${otpMatch}.It is valid for 2 minutes.Do not share it with anyone.`;
   }
 
   private normalizeApiToken(rawToken?: string): string {
