@@ -9,6 +9,21 @@ import {
 const QUICKCONNECT_AUTH_URL = "https://app.quickconnect.biz/api/api/v1/login";
 
 export class QuickConnectAdapter implements ISupplierAdapter {
+  private formatMessageWithTemplate(rawContent: string): string {
+    const trimmed = (rawContent || "").trim();
+    const compactDigits = trimmed.replace(/[\[\]\s-]/g, "");
+    const isDigitOtp = /^\d{4,8}$/.test(compactDigits);
+    const otpMatch = isDigitOtp ? compactDigits : trimmed.length <= 60 ? trimmed.match(/\b(\d{4,8})\b/)?.[1] : undefined;
+
+    if (!otpMatch) {
+      return trimmed;
+    }
+
+    const minutesMatch = trimmed.match(/(\d+\s*(?:min|minute|minutes))/i)?.[1];
+    const minutes = minutesMatch || "5 minutes";
+    return `Your OTP for login is ${otpMatch}.It is valid for ${minutes}.Do not share it with anyone.`;
+  }
+
   private normalizeApiToken(rawToken?: string): string {
     const token = (rawToken || "").trim();
     if (!token) return "";
@@ -198,8 +213,9 @@ export class QuickConnectAdapter implements ISupplierAdapter {
     try {
       const endpoint = this.formatMessagingUrl(baseUrl, "/v3/messaging");
       const numbers = Array.isArray(payload.to) ? payload.to : [payload.to];
+      const formattedMessage = this.formatMessageWithTemplate(payload.content);
       const body = {
-        message: payload.content,
+        message: formattedMessage,
         recipients: numbers.map((mobile) => ({
           mobile: String(mobile).trim().replace(/^\+?977(?=\d{10}$)/, ""),
           postData: {},
