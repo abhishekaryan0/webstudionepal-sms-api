@@ -25,7 +25,7 @@ export class QuickConnectAdapter implements ISupplierAdapter {
       return trimmed;
     }
 
-    return `Your OTP for login is ${otpMatch}.It is valid for 2 minutes.Do not share it with anyone.`;
+    return `Your OTP for login is ${otpMatch}.It is valid for 5 minutes.Do not share it with anyone.`;
   }
 
   private normalizeApiToken(rawToken?: string): string {
@@ -232,7 +232,7 @@ export class QuickConnectAdapter implements ISupplierAdapter {
                 mobile: String(mobile).trim().replace(/^\+?977(?=\d{10}$)/, ""),
                 postData: {
                   otp: otpDigits,
-                  minutes: "2 minutes",
+                  minutes: "5 minutes",
                 },
               })),
             }
